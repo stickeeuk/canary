@@ -1,21 +1,5 @@
-includes:
-    - ./vendor/larastan/larastan/extension.neon
-    - ./vendor/ekino/phpstan-banned-code/extension.neon
-    - ./vendor/nesbot/carbon/extension.neon
-    - ./vendor/phpstan/phpstan-deprecation-rules/rules.neon
-    - ./vendor/phpstan/phpstan-mockery/extension.neon
-
 parameters:
-    paths:
-        - app
     level: 5
-    excludePaths:
-            - %rootDir%/../../../database/*/*.php
-    ignoreErrors:
-        - '#Access to an undefined property App\\Nova\\[a-zA-Z0-9\\_]+::\$[a-zA-Z0-9\\_]+\.#'
-        - '#PHPDoc tag @param has invalid value#'
-    universalObjectCratesClasses:
-        - Laravel\Nova\Fields\ActionFields
     banned_code:
         nodes:
             # enable detection of echo

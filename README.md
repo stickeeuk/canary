@@ -14,116 +14,37 @@
     <a href="https://packagist.org/packages/stickee/canary"><img src="https://img.shields.io/packagist/dependency-v/stickee/canary/php" alt="PHP Version"></a>
 </p>
 
-# Introduction
+# Stickee Canary
 
-**Canary** provides **linting** and **static analysis** for stickee Laravel projects.
-
-It includes:
-
-- [PHP CS Fixer](https://github.com/FriendsOfPHP/PHP-CS-Fixer) with Stickee's coding standards
-- [Larastan](https://github.com/larastan/larastan) for static analysis
-- [Rector](https://github.com/rectorphp/rector) for automated refactoring
+Canary bundles Stickee's coding standards, static analysis, and refactoring rules for PHP libraries and Laravel projects.
 
 ## Installation
 
-### Composer
+Run these commands from the directory containing your project's `composer.json`.
 
 ```bash
 composer require --dev stickee/canary
-
-# Add scripts to composer.json
-composer config --json scripts.analyse "vendor/bin/phpstan analyse -c phpstan.dist.neon"
-composer config --json scripts.analyze "composer analyse"
-composer config --json scripts.fix "vendor/bin/php-cs-fixer fix --config .php-cs-fixer.php"
-composer config --json scripts.improve "vendor/bin/rector"
-composer config --json scripts.suggest "vendor/bin/rector --dry-run"
+composer exec -- canary init
 ```
 
-### Config
+Canary uses Larastan for Laravel apps and packages. It detects Laravel from `artisan`, Laravel package metadata, an installed Laravel framework, or direct Composer dependencies on Illuminate, Larastan, or Testbench. Setup adds Larastan and Rector's Laravel rules as development dependencies where needed. Laravel packages without an app bootstrap use Orchestra Testbench to boot Laravel for analysis.
 
-```bash
-cp vendor/stickee/canary/dist/.php-cs-fixer.php .
-cp vendor/stickee/canary/dist/phpstan.dist.neon .
-cp vendor/stickee/canary/dist/phpstan.ci.neon .
-cp vendor/stickee/canary/dist/rector.php .
-```
+Other projects use PHPStan. For a standalone library that uses individual Illuminate components, run `composer exec -- canary init --phpstan` to select PHPStan explicitly. Use `--larastan` to select Larastan explicitly.
 
-You should commit these config files.
-
-### .gitignore
-
-```bash
-if grep -q '.php-cs-fixer.cache' .gitignore;
-then
-    echo ".gitignore contains .php-cs-fixer.cache";
-else
-    echo "Adding .php-cs-fixer.cache to .gitignore";
-    echo ".php-cs-fixer.cache" >> .gitignore;
-    echo "Done";
-fi
-```
+Setup adds missing Composer scripts and creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed. It also adds the PHP CS Fixer cache to `.gitignore`. Existing scripts and config files are kept when you rerun setup. Commit the changes in your project.
 
 ## Usage
 
-Canary provides a unified package that brings together powerful linting and static analysis tools that we make heavy use of at stickee.
+| Command | What it does |
+| --- | --- |
+| `composer analyse` or `composer analyze` | Run PHPStan with the project's analysis configuration. |
+| `composer fix` | Apply Stickee's PHP CS Fixer rules. |
+| `composer suggest` | Show Rector's proposed changes. |
+| `composer improve` | Apply Rector's changes. |
 
-### Tools
+To run a tool on a specific file, use a command such as `composer fix -- src/Example.php` or `composer suggest -- src/Example.php`. To use the GitHub Actions output format, run `composer analyse -- --configuration=phpstan.ci.neon`.
 
-### `analyse`
-
-[PHPStan](https://github.com/nunomaduro/larastan)
-
-```bash
-composer analyse
-# or vendor/bin/phpstan analyse -c phpstan.dist.neon
-```
-
-This command will perform static-analysis of your whole project.
-
-It _could_ be run as part of a `pre-commit` hook.
-
-### `fix`
-
-[PHP CS Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer)
-
-```bash
-composer fix
-# or vendor/bin/php-cs-fixer fix --config .php-cs-fixer.php
-```
-
-This command will attempt to fix minor code style issues.
-
-It _can_ be run against a single file.
-
-It _could_ be run against staged files as part of a `pre-commit` hook.
-
-### `improve`
-
-[Rector](https://github.com/rectorphp/rector)
-
-```bash
-composer improve
-# or vendor/bin/rector
-```
-
-This command will refactor your code in an attempt to improve it.
-
-Any `improve`d code **must** be checked before committing.
-
-It _can_ be run against a single file.
-
-It should **not** be run as part of a `pre-commit` hook.
-
-### `suggest`
-
-[Rector](https://github.com/rectorphp/rector) in `--dry-run` mode
-
-```bash
-composer suggest
-# or vendor/bin/rector --dry-run
-```
-
-This command will suggest improvements as diffs in the terminal.
+Canary uses the production autoload paths in a package's `composer.json` to find its source files. Laravel apps with an `app` directory use that directory for analysis and refactoring. The PHP CS Fixer config also includes development autoload paths and existing `config`, `routes`, and `tests` directories. Edit the generated configurations to change the paths or rules for your project.
 
 ## Contributions
 

@@ -1,0 +1,38 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Stickee\Canary\Setup;
+
+$arguments = array_slice($argv, 1);
+$usage = "Usage: canary init [--phpstan|--larastan]\n";
+
+if (in_array($arguments, [[], ['--help'], ['-h'], ['init', '--help']], true)) {
+    fwrite(STDOUT, $usage);
+    exit(0);
+}
+
+if (!in_array($arguments, [['init'], ['init', '--phpstan'], ['init', '--larastan']], true)) {
+    fwrite(STDERR, $usage);
+    exit(1);
+}
+
+$autoload = $GLOBALS['_composer_autoload_path'] ?? dirname(__DIR__) . '/vendor/autoload.php';
+if (!is_file($autoload)) {
+    fwrite(STDERR, "Install Canary with Composer before running init.\n");
+    exit(1);
+}
+
+try {
+    require_once $autoload;
+    $root = getcwd();
+    if ($root === false) {
+        throw new RuntimeException('Could not determine the project directory.');
+    }
+
+    (new Setup($root, dirname($autoload)))->run($arguments[1] ?? null);
+} catch (Throwable $error) {
+    fwrite(STDERR, "Canary: {$error->getMessage()}\n");
+    exit(1);
+}

@@ -1,5 +1,19 @@
 # Upgrade guide
 
+## Upgrading from Canary 4
+
+After upgrading `stickee/canary`, run setup again from the root of your project.
+
+```sh
+composer exec -- canary init
+```
+
+For Laravel projects, this adds the Laravel analysis and refactoring dependencies directly to your development requirements. Existing project configs and Composer scripts are preserved. Canary still provides the `Stickee\PhpCsFixerConfig` classes, so existing PHP CS Fixer configs using that namespace continue to work.
+
+If your project directly requires any of `stickee/larastan-config`, `stickee/php-cs-fixer-config`, or `stickee/rector-config`, remove those requirements after migrating any references to their installed files. The relation return-type migration config is now at `vendor/stickee/canary/dist/add-generic-return-type-to-relations.php`.
+
+Review and commit the resulting changes to your project.
+
 ## Upgrading to `4.0` from `3.x`
 
 This is a major release with lots of breaking changes coming from the tools Canary relies on, mainly PHPStan going from `v1` to `v2`.
