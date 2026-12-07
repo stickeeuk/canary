@@ -20,9 +20,9 @@
 
 It includes:
 
-- the stickee [PHP CS Fixer config](https://github.com/stickeeuk/php-cs-fixer-config/) to adhere to our code styles
-- the stickee [Larastan config](https://github.com/stickeeuk/larastan-config/) to analyse your code
-- the stickee [Rector config](https://github.com/stickeeuk/rector-config) to refactor your code
+- [PHP CS Fixer](https://github.com/FriendsOfPHP/PHP-CS-Fixer) with Stickee's coding standards
+- [Larastan](https://github.com/larastan/larastan) for static analysis
+- [Rector](https://github.com/rectorphp/rector) for automated refactoring
 
 ## Installation
 
@@ -42,10 +42,10 @@ composer config --json scripts.suggest "vendor/bin/rector --dry-run"
 ### Config
 
 ```bash
-cp vendor/stickee/php-cs-fixer-config/dist/.php-cs-fixer.php .
-cp vendor/stickee/larastan-config/dist/phpstan.dist.neon .
-cp vendor/stickee/larastan-config/dist/phpstan.ci.neon .
-cp vendor/stickee/rector-config/dist/rector.php .
+cp vendor/stickee/canary/dist/.php-cs-fixer.php .
+cp vendor/stickee/canary/dist/phpstan.dist.neon .
+cp vendor/stickee/canary/dist/phpstan.ci.neon .
+cp vendor/stickee/canary/dist/rector.php .
 ```
 
 You should commit these config files.
@@ -82,8 +82,6 @@ This command will perform static-analysis of your whole project.
 
 It _could_ be run as part of a `pre-commit` hook.
 
-See [stickee/larastan-config](https://github.com/stickeeuk/larastan-config) for more details.
-
 ### `fix`
 
 [PHP CS Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer)
@@ -98,8 +96,6 @@ This command will attempt to fix minor code style issues.
 It _can_ be run against a single file.
 
 It _could_ be run against staged files as part of a `pre-commit` hook.
-
-See [stickee/php-cs-fixer-config](https://github.com/stickeeuk/php-cs-fixer-config) for more details.
 
 ### `improve`
 
@@ -118,8 +114,6 @@ It _can_ be run against a single file.
 
 It should **not** be run as part of a `pre-commit` hook.
 
-See [stickee/rector-config](https://github.com/stickeeuk/rector-config) for more details.
-
 ### `suggest`
 
 [Rector](https://github.com/rectorphp/rector) in `--dry-run` mode
@@ -130,8 +124,6 @@ composer suggest
 ```
 
 This command will suggest improvements as diffs in the terminal.
-
-See [stickee/rector-config](https://github.com/stickeeuk/rector-config) for more details.
 
 ## Contributions
 
