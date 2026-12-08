@@ -25,11 +25,12 @@
         "composer-runtime-api": "^2.2.2",
         "ekino/phpstan-banned-code": "^3.0",
         "friendsofphp/php-cs-fixer": "^3.91.3",
+        "laravel/pint": "^1.32.1",
         "php": "^8.3",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-mockery": "^2.0",
-        "rector/rector": "^2.6.4",
+        "rector/rector": "^2.8.5",
         "symfony/filesystem": "^5.4 || ^6.4 || ^7.0 || ^8.0",
         "symfony/process": "^5.4 || ^6.4 || ^7.0 || ^8.0"
     },

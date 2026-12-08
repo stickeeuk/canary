@@ -24,29 +24,33 @@ Run these commands from the directory containing your project's `composer.json`.
 
 ```bash
 composer require --dev stickee/canary
-composer exec -- canary init
+composer exec -- canary init --force
 ```
 
 Canary uses Larastan for Laravel apps and packages. It detects Laravel from `artisan`, Laravel package metadata, an installed Laravel framework, or direct Composer dependencies on Illuminate, Larastan, or Testbench. Setup adds Larastan and Rector's Laravel rules as development dependencies where needed. Laravel packages without an app bootstrap use Orchestra Testbench to boot Laravel for analysis.
 
 Other projects use PHPStan. For a standalone library that uses individual Illuminate components, run `composer exec -- canary init --phpstan` to select PHPStan explicitly. Use `--larastan` to select Larastan explicitly.
 
-Setup adds missing Composer scripts and creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed. It also adds the PHP CS Fixer cache to `.gitignore`. Existing scripts and config files are kept when you rerun setup. Commit the changes in your project.
+Every run of `canary init` sets `analyse`, `analyze`, `fix`, `improve`, and `suggest` in `composer.json`, replacing any existing definitions for those scripts. Other Composer scripts are preserved. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed and adds the PHP CS Fixer cache to `.gitignore`. Commit the changes in your project.
 
-Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits. Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer. Existing Composer scripts are kept, and `.gitignore` is updated only to add the cache entry if needed.
+Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits. Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer. The cache entry in `.gitignore` is added only if needed.
 
 ## Usage
 
 | Command | What it does |
 | --- | --- |
-| `composer analyse` or `composer analyze` | Run PHPStan with the project's analysis configuration. |
-| `composer fix` | Apply Stickee's PHP CS Fixer rules. |
-| `composer suggest` | Show Rector's proposed changes. |
-| `composer improve` | Apply Rector's changes. |
+| `composer analyse` or `composer analyze` | Check code style with Pint without editing source files. |
+| `composer fix` | Apply Pint's formatting changes. |
+| `composer suggest` | Show Rector's proposed changes without editing source files. |
+| `composer improve` | Apply Rector's changes and run Pint on the files Rector changed. |
 
-To run a tool on a specific file, use a command such as `composer fix -- src/Example.php` or `composer suggest -- src/Example.php`. To use the GitHub Actions output format, run `composer analyse -- --configuration=phpstan.ci.neon`.
+Pass a file to any command, for example `composer analyse -- src/Example.php` or `composer suggest -- src/Example.php`.
 
-Canary uses the production autoload paths in a package's `composer.json` to find its source files. Laravel apps with an `app` directory use that directory for analysis and refactoring. The PHP CS Fixer config also includes development autoload paths and existing `config`, `routes`, and `tests` directories. Edit the generated configurations to change the paths or rules for your project.
+Both Pint commands use the project's `pint.json` when present. Otherwise, Canary loads the built-in rules from `.php-cs-fixer.php` or `.php-cs-fixer.dist.php`. For a run with no arguments, it uses that config's file finder as well. Project-registered PHP CS Fixer rules are available through the PHP CS Fixer CLI.
+
+Run `vendor/bin/phpstan analyse` for PHPStan diagnostics, or add `--configuration=phpstan.ci.neon` for GitHub Actions output.
+
+Canary uses the production autoload paths in a package's `composer.json` to find its source files. Laravel apps with an `app` directory use that directory for PHPStan and Rector. The generated PHP CS Fixer config also includes development autoload paths and existing `config`, `routes`, and `tests` directories. Edit the tool configurations to change the paths or rules for your project.
 
 ## Contributions
 

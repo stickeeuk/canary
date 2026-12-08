@@ -19,11 +19,11 @@ final class Setup
     ];
 
     private const SCRIPTS = [
-        'analyse' => 'phpstan analyse',
+        'analyse' => 'canary analyse',
         'analyze' => '@analyse',
-        'fix' => 'php-cs-fixer fix',
-        'improve' => 'rector process',
-        'suggest' => 'rector process --dry-run',
+        'fix' => 'canary fix',
+        'improve' => 'canary improve',
+        'suggest' => 'canary suggest',
     ];
 
     private readonly string $manifest;
@@ -80,12 +80,12 @@ final class Setup
         $this->writeConfig('rector.php', $this->rectorConfig($sourcePaths, $laravel), $force);
         $this->ignoreFixerCache();
 
-        foreach (array_diff_key(self::SCRIPTS, $project['scripts'] ?? []) as $name => $command) {
+        foreach (self::SCRIPTS as $name => $command) {
             $this->composer(['config', "scripts.$name", $command]);
         }
 
         $analyser = $laravel ? 'Larastan' : 'PHPStan';
-        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse, composer fix or composer suggest.\n");
+        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse or fix for Pint, and composer suggest or improve for Rector.\n");
     }
 
     private function readManifest(): array

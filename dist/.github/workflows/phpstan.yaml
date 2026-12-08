@@ -6,7 +6,7 @@ name: PHP
 
 jobs:
   php-stan:
-    name: analyse
+    name: PHPStan
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
