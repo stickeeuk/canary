@@ -33,6 +33,8 @@ Other projects use PHPStan. For a standalone library that uses individual Illumi
 
 Setup adds missing Composer scripts and creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed. It also adds the PHP CS Fixer cache to `.gitignore`. Existing scripts and config files are kept when you rerun setup. Commit the changes in your project.
 
+Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits. Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer. Existing Composer scripts are kept, and `.gitignore` is updated only to add the cache entry if needed.
+
 ## Usage
 
 | Command | What it does |

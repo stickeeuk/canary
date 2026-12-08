@@ -7,11 +7,8 @@ namespace Stickee\Canary;
 use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
-use Rector\CodingStyle\Rector\Encapsed\EncapsedStringsToSprintfRector;
-use Rector\CodingStyle\Rector\PostInc\PostIncDecToPreIncDecRector;
 use Rector\Config\RectorConfig;
 use Rector\Configuration\RectorConfigBuilder;
-use RectorLaravel\Set\LaravelLevelSetList;
 use RectorLaravel\Set\LaravelSetList;
 use SplFileInfo;
 use Stickee\PhpCsFixerConfig\Factory;
@@ -54,17 +51,11 @@ final class ToolConfig
                 codingStyle: true,
                 typeDeclarations: true,
             )
-            ->withSkip([
-                Path::makeAbsolute($vendor, $root),
-                EncapsedStringsToSprintfRector::class, // Leave interpolated strings as written.
-                PostIncDecToPreIncDecRector::class, // Leave post-increment and post-decrement as written.
-            ]);
+            ->withSkip([Path::makeAbsolute($vendor, $root)]);
 
         if ($laravel) {
-            $config->withSets([
-                LaravelSetList::LARAVEL_CODE_QUALITY,
-                LaravelLevelSetList::UP_TO_LARAVEL_110,
-            ]);
+            $config->withSets([LaravelSetList::LARAVEL_CODE_QUALITY])
+                ->withComposerBased(laravel: true);
         }
 
         return $config;

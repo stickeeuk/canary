@@ -29,12 +29,15 @@
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-mockery": "^2.0",
-        "rector/rector": "^2.0.7",
+        "rector/rector": "^2.6.4",
         "symfony/filesystem": "^5.4 || ^6.4 || ^7.0 || ^8.0",
         "symfony/process": "^5.4 || ^6.4 || ^7.0 || ^8.0"
     },
     "require-dev": {
         "roave/security-advisories": "dev-latest"
+    },
+    "conflict": {
+        "driftingly/rector-laravel": "<2.6.1"
     },
     "bin": ["bin/canary"],
     "autoload": {

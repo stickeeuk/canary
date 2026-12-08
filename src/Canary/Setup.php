@@ -7,6 +7,7 @@ namespace Stickee\Canary;
 use Composer\InstalledVersions;
 use PHPStan\ExtensionInstaller\GeneratedConfig;
 use RuntimeException;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Process\Process;
 
@@ -34,7 +35,7 @@ final class Setup
         $this->vendor = $this->relativeToProject($vendor);
     }
 
-    public function run(?string $mode): void
+    public function run(?string $mode, bool $force = false): void
     {
         $project = $this->readManifest();
         $requirements = ($project['require'] ?? []) + ($project['require-dev'] ?? []);
@@ -56,14 +57,17 @@ final class Setup
         $sourcePaths = $sourcePaths ?: ['.'];
 
         $phpstan = $this->existingConfig(self::PHPSTAN_CONFIGS);
-        if ($phpstan === null) {
-            $phpstan = 'phpstan.dist.neon';
-            $this->createFile($phpstan, $this->phpstanConfig($sourcePaths, $laravel));
+        if ($phpstan === null || $force) {
+            $phpstan ??= 'phpstan.dist.neon';
+            $this->writeConfig($phpstan, $this->phpstanConfig($sourcePaths, $laravel), $force);
         }
 
         $ci = $this->readFile(dirname(__DIR__, 2) . '/dist/phpstan.ci.neon');
-        $this->createFile('phpstan.ci.neon', str_replace('phpstan.dist.neon', $phpstan, $ci));
-        if ($this->existingConfig(['.php-cs-fixer.php', '.php-cs-fixer.dist.php']) === null) {
+        $this->writeConfig('phpstan.ci.neon', str_replace('phpstan.dist.neon', $phpstan, $ci), $force);
+
+        $fixer = $this->existingConfig(['.php-cs-fixer.php', '.php-cs-fixer.dist.php']);
+        if ($fixer === null || $force) {
+            $fixer ??= '.php-cs-fixer.php';
             $fixerPaths = $this->projectPaths([
                 ...$sourcePaths,
                 ...$this->autoloadPaths($project['autoload-dev'] ?? []),
@@ -71,9 +75,9 @@ final class Setup
                 'routes',
                 'tests',
             ]);
-            $this->createFile('.php-cs-fixer.php', $this->fixerConfig($fixerPaths));
+            $this->writeConfig($fixer, $this->fixerConfig($fixerPaths, $fixer), $force);
         }
-        $this->createFile('rector.php', $this->rectorConfig($sourcePaths, $laravel));
+        $this->writeConfig('rector.php', $this->rectorConfig($sourcePaths, $laravel), $force);
         $this->ignoreFixerCache();
 
         foreach (array_diff_key(self::SCRIPTS, $project['scripts'] ?? []) as $name => $command) {
@@ -119,7 +123,7 @@ final class Setup
     {
         $tools = [
             'larastan/larastan' => '^3.10',
-            'driftingly/rector-laravel' => '^2.0.2',
+            'driftingly/rector-laravel' => '^2.6.1',
         ];
         if (!$hasBootstrap) {
             $tools['orchestra/testbench'] = '^9.12 || ^10.1 || ^11.0';
@@ -224,9 +228,9 @@ final class Setup
         return $list;
     }
 
-    private function fixerConfig(array $paths): string
+    private function fixerConfig(array $paths, string $configFile): string
     {
-        $paths = $this->phpList([...$paths, '.php-cs-fixer.php']);
+        $paths = $this->phpList([...$paths, $configFile]);
         $vendor = var_export($this->vendor, true);
 
         return <<<PHP
@@ -277,16 +281,35 @@ final class Setup
         return null;
     }
 
-    private function createFile(string $name, string $contents): void
+    private function writeConfig(string $name, string $contents, bool $force): void
     {
-        if ($this->existingConfig([$name]) !== null) {
+        $exists = $this->existingConfig([$name]) !== null;
+        if ($exists && !$force) {
             return;
         }
 
-        if (file_put_contents($this->root . "/$name", $contents) === false) {
-            throw new RuntimeException("Could not write $name.");
+        $path = $this->root . "/$name";
+        $filesystem = new Filesystem();
+        $temporary = $filesystem->tempnam($this->root, '.canary-');
+        try {
+            if (file_put_contents($temporary, $contents) !== strlen($contents)) {
+                throw new RuntimeException("Could not write $name.");
+            }
+
+            $permissions = is_file($path) && !is_link($path) ? fileperms($path) : false;
+            $filesystem->chmod($temporary, $permissions === false ? 0o666 & ~umask() : $permissions & 0o777);
+            if (!$force && $this->existingConfig([$name]) !== null) {
+                return;
+            }
+
+            // Replace the config itself even if it is a link to another file.
+            $filesystem->rename($temporary, $path, true);
+        } finally {
+            $filesystem->remove($temporary);
         }
-        fwrite(STDOUT, "Created $name.\n");
+
+        $action = $exists ? 'Overwrote' : 'Created';
+        fwrite(STDOUT, "$action $name.\n");
     }
 
     private function ignoreFixerCache(): void
