@@ -1,0 +1,60 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Stickee\Canary\Formatter;
+use Stickee\Canary\Rector;
+use Stickee\Canary\Setup;
+
+$arguments = array_slice($argv, 1);
+$usage = "Usage: canary init [--phpstan|--larastan] [--force]\n       canary analyse|analyze|fix [paths or Pint options]\n       canary suggest|improve [paths or Rector options]\n";
+
+if (in_array($arguments, [[], ['--help'], ['-h'], ['init', '--help']], true)) {
+    fwrite(STDOUT, $usage);
+    exit(0);
+}
+
+$command = array_shift($arguments);
+$force = false;
+if ($command === 'init') {
+    $forceIndex = array_search('--force', $arguments, true);
+    if ($forceIndex !== false) {
+        array_splice($arguments, $forceIndex, 1);
+        $force = true;
+    }
+}
+
+if (($command === 'init' && !in_array($arguments, [[], ['--phpstan'], ['--larastan']], true))
+    || !in_array($command, ['init', 'analyse', 'analyze', 'fix', 'suggest', 'improve'], true)) {
+    fwrite(STDERR, $usage);
+    exit(1);
+}
+
+$autoload = $GLOBALS['_composer_autoload_path'] ?? dirname(__DIR__) . '/vendor/autoload.php';
+if (!is_file($autoload)) {
+    fwrite(STDERR, "Install Canary with Composer before running this command.\n");
+    exit(1);
+}
+
+try {
+    require_once $autoload;
+    $root = getcwd();
+    if ($root === false) {
+        throw new RuntimeException('Could not determine the project directory.');
+    }
+
+    if ($command === 'init') {
+        (new Setup($root, dirname($autoload)))->run($arguments[0] ?? null, $force);
+        exit(0);
+    }
+
+    if (in_array($command, ['analyse', 'analyze', 'fix'], true)) {
+        exit((new Formatter($root))->run($arguments, $command !== 'fix'));
+    }
+
+    exit((new Rector($root))->run($arguments, $command === 'suggest'));
+} catch (Throwable $error) {
+    fwrite(STDERR, "Canary: {$error->getMessage()}\n");
+    exit(1);
+}

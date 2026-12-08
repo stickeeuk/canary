@@ -14,124 +14,43 @@
     <a href="https://packagist.org/packages/stickee/canary"><img src="https://img.shields.io/packagist/dependency-v/stickee/canary/php" alt="PHP Version"></a>
 </p>
 
-# Introduction
+# Stickee Canary
 
-**Canary** provides **linting** and **static analysis** for stickee Laravel projects.
-
-It includes:
-
-- the stickee [PHP CS Fixer config](https://github.com/stickeeuk/php-cs-fixer-config/) to adhere to our code styles
-- the stickee [Larastan config](https://github.com/stickeeuk/larastan-config/) to analyse your code
-- the stickee [Rector config](https://github.com/stickeeuk/rector-config) to refactor your code
+Canary bundles Stickee's coding standards, static analysis, and refactoring rules for PHP libraries and Laravel projects.
 
 ## Installation
 
-### Composer
+Run these commands from the directory containing your project's `composer.json`.
 
 ```bash
 composer require --dev stickee/canary
-
-# Add scripts to composer.json
-composer config --json scripts.analyse "vendor/bin/phpstan analyse -c phpstan.dist.neon"
-composer config --json scripts.analyze "composer analyse"
-composer config --json scripts.fix "vendor/bin/php-cs-fixer fix --config .php-cs-fixer.php"
-composer config --json scripts.improve "vendor/bin/rector"
-composer config --json scripts.suggest "vendor/bin/rector --dry-run"
+composer exec -- canary init --force
 ```
 
-### Config
+Canary uses Larastan for Laravel apps and packages. It detects Laravel from `artisan`, Laravel package metadata, an installed Laravel framework, or direct Composer dependencies on Illuminate, Larastan, or Testbench. Setup adds Larastan and Rector's Laravel rules as development dependencies where needed. Laravel packages without an app bootstrap use Orchestra Testbench to boot Laravel for analysis.
 
-```bash
-cp vendor/stickee/php-cs-fixer-config/dist/.php-cs-fixer.php .
-cp vendor/stickee/larastan-config/dist/phpstan.dist.neon .
-cp vendor/stickee/larastan-config/dist/phpstan.ci.neon .
-cp vendor/stickee/rector-config/dist/rector.php .
-```
+Other projects use PHPStan. For a standalone library that uses individual Illuminate components, run `composer exec -- canary init --phpstan` to select PHPStan explicitly. Use `--larastan` to select Larastan explicitly.
 
-You should commit these config files.
+Every run of `canary init` sets `analyse`, `analyze`, `fix`, `improve`, and `suggest` in `composer.json`, replacing any existing definitions for those scripts. Other Composer scripts are preserved. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed and adds the PHP CS Fixer cache to `.gitignore`. Commit the changes in your project.
 
-### .gitignore
-
-```bash
-if grep -q '.php-cs-fixer.cache' .gitignore;
-then
-    echo ".gitignore contains .php-cs-fixer.cache";
-else
-    echo "Adding .php-cs-fixer.cache to .gitignore";
-    echo ".php-cs-fixer.cache" >> .gitignore;
-    echo "Done";
-fi
-```
+Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits. Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer. The cache entry in `.gitignore` is added only if needed.
 
 ## Usage
 
-Canary provides a unified package that brings together powerful linting and static analysis tools that we make heavy use of at stickee.
+| Command | What it does |
+| --- | --- |
+| `composer analyse` or `composer analyze` | Check code style with Pint without editing source files. |
+| `composer fix` | Apply Pint's formatting changes. |
+| `composer suggest` | Show Rector's proposed changes without editing source files. |
+| `composer improve` | Apply Rector's changes and run Pint on the files Rector changed. |
 
-### Tools
+Pass a file to any command, for example `composer analyse -- src/Example.php` or `composer suggest -- src/Example.php`.
 
-### `analyse`
+Both Pint commands use the project's `pint.json` when present. Otherwise, Canary loads the built-in rules from `.php-cs-fixer.php` or `.php-cs-fixer.dist.php`. For a run with no arguments, it uses that config's file finder as well. Project-registered PHP CS Fixer rules are available through the PHP CS Fixer CLI.
 
-[PHPStan](https://github.com/nunomaduro/larastan)
+Run `vendor/bin/phpstan analyse` for PHPStan diagnostics, or add `--configuration=phpstan.ci.neon` for GitHub Actions output.
 
-```bash
-composer analyse
-# or vendor/bin/phpstan analyse -c phpstan.dist.neon
-```
-
-This command will perform static-analysis of your whole project.
-
-It _could_ be run as part of a `pre-commit` hook.
-
-See [stickee/larastan-config](https://github.com/stickeeuk/larastan-config) for more details.
-
-### `fix`
-
-[PHP CS Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer)
-
-```bash
-composer fix
-# or vendor/bin/php-cs-fixer fix --config .php-cs-fixer.php
-```
-
-This command will attempt to fix minor code style issues.
-
-It _can_ be run against a single file.
-
-It _could_ be run against staged files as part of a `pre-commit` hook.
-
-See [stickee/php-cs-fixer-config](https://github.com/stickeeuk/php-cs-fixer-config) for more details.
-
-### `improve`
-
-[Rector](https://github.com/rectorphp/rector)
-
-```bash
-composer improve
-# or vendor/bin/rector
-```
-
-This command will refactor your code in an attempt to improve it.
-
-Any `improve`d code **must** be checked before committing.
-
-It _can_ be run against a single file.
-
-It should **not** be run as part of a `pre-commit` hook.
-
-See [stickee/rector-config](https://github.com/stickeeuk/rector-config) for more details.
-
-### `suggest`
-
-[Rector](https://github.com/rectorphp/rector) in `--dry-run` mode
-
-```bash
-composer suggest
-# or vendor/bin/rector --dry-run
-```
-
-This command will suggest improvements as diffs in the terminal.
-
-See [stickee/rector-config](https://github.com/stickeeuk/rector-config) for more details.
+Canary uses the production autoload paths in a package's `composer.json` to find its source files. Laravel apps with an `app` directory use that directory for PHPStan and Rector. The generated PHP CS Fixer config also includes development autoload paths and existing `config`, `routes`, and `tests` directories. Edit the tool configurations to change the paths or rules for your project.
 
 ## Contributions
 

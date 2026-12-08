@@ -1,0 +1,22 @@
+on:
+  pull_request:
+    paths:
+      - '**.php'
+name: PHP
+
+jobs:
+  pint:
+    name: fix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Install Composer dependencies
+        uses: php-actions/composer@v6
+      - name: Format PHP
+        run: composer fix
+      - name: Commit changes
+        uses: stefanzweifel/git-auto-commit-action@v4
+        with:
+          commit_message: "style: Pint"
+          file_pattern: "**/*.php"

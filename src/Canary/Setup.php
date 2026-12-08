@@ -1,0 +1,351 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stickee\Canary;
+
+use Composer\InstalledVersions;
+use PHPStan\ExtensionInstaller\GeneratedConfig;
+use RuntimeException;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Filesystem\Path;
+use Symfony\Component\Process\Process;
+
+final class Setup
+{
+    private const PHPSTAN_CONFIGS = [
+        'phpstan.dist.neon', 'phpstan.neon.dist', '.phpstan.dist.neon',
+        '.phpstan.neon.dist', 'phpstan.neon', '.phpstan.neon',
+    ];
+
+    private const SCRIPTS = [
+        'analyse' => 'canary analyse',
+        'analyze' => '@analyse',
+        'fix' => 'canary fix',
+        'improve' => 'canary improve',
+        'suggest' => 'canary suggest',
+    ];
+
+    private readonly string $manifest;
+    private readonly string $vendor;
+
+    public function __construct(private readonly string $root, string $vendor)
+    {
+        $this->manifest = Path::makeAbsolute(getenv('COMPOSER') ?: 'composer.json', $root);
+        $this->vendor = $this->relativeToProject($vendor);
+    }
+
+    public function run(?string $mode, bool $force = false): void
+    {
+        $project = $this->readManifest();
+        $requirements = ($project['require'] ?? []) + ($project['require-dev'] ?? []);
+        $hasBootstrap = is_file($this->root . '/bootstrap/app.php');
+        $laravel = match ($mode) {
+            '--phpstan' => false,
+            '--larastan' => true,
+            default => $this->isLaravel($project, $requirements),
+        };
+
+        if ($laravel) {
+            $this->installLaravelTools($requirements, $hasBootstrap);
+            $project = $this->readManifest();
+        }
+
+        $sourcePaths = $hasBootstrap && $laravel && is_dir($this->root . '/app')
+            ? ['app']
+            : $this->projectPaths($this->autoloadPaths($project['autoload'] ?? []) ?: ['src', 'lib', 'app']);
+        $sourcePaths = $sourcePaths ?: ['.'];
+
+        $phpstan = $this->existingConfig(self::PHPSTAN_CONFIGS);
+        if ($phpstan === null || $force) {
+            $phpstan ??= 'phpstan.dist.neon';
+            $this->writeConfig($phpstan, $this->phpstanConfig($sourcePaths, $laravel), $force);
+        }
+
+        $ci = $this->readFile(dirname(__DIR__, 2) . '/dist/phpstan.ci.neon');
+        $this->writeConfig('phpstan.ci.neon', str_replace('phpstan.dist.neon', $phpstan, $ci), $force);
+
+        $fixer = $this->existingConfig(['.php-cs-fixer.php', '.php-cs-fixer.dist.php']);
+        if ($fixer === null || $force) {
+            $fixer ??= '.php-cs-fixer.php';
+            $fixerPaths = $this->projectPaths([
+                ...$sourcePaths,
+                ...$this->autoloadPaths($project['autoload-dev'] ?? []),
+                'config',
+                'routes',
+                'tests',
+            ]);
+            $this->writeConfig($fixer, $this->fixerConfig($fixerPaths, $fixer), $force);
+        }
+        $this->writeConfig('rector.php', $this->rectorConfig($sourcePaths, $laravel), $force);
+        $this->ignoreFixerCache();
+
+        foreach (self::SCRIPTS as $name => $command) {
+            $this->composer(['config', "scripts.$name", $command]);
+        }
+
+        $analyser = $laravel ? 'Larastan' : 'PHPStan';
+        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse or fix for Pint, and composer suggest or improve for Rector.\n");
+    }
+
+    private function readManifest(): array
+    {
+        if (!is_file($this->manifest)) {
+            throw new RuntimeException('Run canary init from the project directory containing composer.json.');
+        }
+
+        $project = json_decode($this->readFile($this->manifest), true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($project)) {
+            throw new RuntimeException('The project composer.json must contain a JSON object.');
+        }
+
+        return $project;
+    }
+
+    private function isLaravel(array $project, array $requirements): bool
+    {
+        if (isset($project['extra']['laravel']) || is_file($this->root . '/artisan')) {
+            return true;
+        }
+
+        foreach (array_keys($requirements) as $package) {
+            if (str_starts_with($package, 'illuminate/') || in_array($package, [
+                'laravel/framework', 'larastan/larastan', 'orchestra/testbench', 'orchestra/testbench-core',
+            ], true)) {
+                return true;
+            }
+        }
+
+        return InstalledVersions::isInstalled('laravel/framework');
+    }
+
+    private function installLaravelTools(array $requirements, bool $hasBootstrap): void
+    {
+        $tools = [
+            'larastan/larastan' => '^3.10',
+            'driftingly/rector-laravel' => '^2.6.1',
+        ];
+        if (!$hasBootstrap) {
+            $tools['orchestra/testbench'] = '^9.12 || ^10.1 || ^11.0';
+        }
+
+        $packages = [];
+        foreach (array_diff_key($tools, $requirements) as $package => $constraint) {
+            $packages[] = "$package:$constraint";
+        }
+        if ($packages !== []) {
+            $this->composer(['require', '--dev', '--with-dependencies', '--no-progress', ...$packages]);
+            return;
+        }
+
+        // Composer may have saved the requirements before a previous install failed.
+        foreach (array_keys($tools) as $package) {
+            $path = InstalledVersions::isInstalled($package) ? InstalledVersions::getInstallPath($package) : null;
+            if ($path === null || !is_dir($path)) {
+                $this->composer(['install', '--no-progress']);
+                return;
+            }
+        }
+    }
+
+    /** @return list<string> */
+    private function autoloadPaths(array $autoload): array
+    {
+        $paths = [...($autoload['classmap'] ?? []), ...($autoload['files'] ?? [])];
+        foreach (['psr-4', 'psr-0'] as $standard) {
+            foreach ($autoload[$standard] ?? [] as $directories) {
+                array_push($paths, ...(array) $directories);
+            }
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @param list<string> $paths
+     *  @return list<string>
+     */
+    private function projectPaths(array $paths): array
+    {
+        $projectPaths = [];
+        $vendor = Path::makeAbsolute($this->vendor, $this->root);
+
+        foreach ($paths as $path) {
+            $absolute = realpath(Path::makeAbsolute($path, $this->root));
+            if ($absolute !== false && Path::isBasePath($this->root, $absolute) && !Path::isBasePath($vendor, $absolute)) {
+                $projectPaths[] = Path::makeRelative($absolute, $this->root) ?: '.';
+            }
+        }
+
+        return in_array('.', $projectPaths, true) ? ['.'] : array_values(array_unique($projectPaths));
+    }
+
+    private function phpstanConfig(array $paths, bool $laravel): string
+    {
+        $canary = InstalledVersions::getInstallPath('stickee/canary') ?? dirname(__DIR__, 2);
+        $canary = $this->relativeToProject($canary);
+        $includes = [Path::join($canary, 'dist/phpstan-rules.neon')];
+        $extensions = [
+            'ekino/phpstan-banned-code' => 'extension.neon',
+            'phpstan/phpstan-deprecation-rules' => 'rules.neon',
+            'phpstan/phpstan-mockery' => 'extension.neon',
+        ];
+        if ($laravel) {
+            $includes[] = Path::join($canary, 'dist/phpstan-laravel.neon');
+            $extensions = ['larastan/larastan' => 'extension.neon'] + $extensions;
+            if (is_file(Path::makeAbsolute("$this->vendor/nesbot/carbon/extension.neon", $this->root))) {
+                $extensions['nesbot/carbon'] = 'extension.neon';
+            }
+        }
+
+        $installed = class_exists(GeneratedConfig::class) ? GeneratedConfig::EXTENSIONS : [];
+        foreach (array_diff_key($extensions, $installed) as $package => $file) {
+            $includes[] = "$this->vendor/$package/$file";
+        }
+
+        $config = "includes:\n" . $this->neonList($includes) . "parameters:\n    paths:\n" . $this->neonList($paths, 8);
+        if (Path::isBasePath($this->root, Path::makeAbsolute($this->vendor, $this->root))) {
+            $config .= "    excludePaths:\n        analyse:\n" . $this->neonList([$this->vendor], 12);
+        }
+
+        return $config;
+    }
+
+    private function relativeToProject(string $path): string
+    {
+        return Path::getRoot($path) === Path::getRoot($this->root)
+            ? (Path::makeRelative($path, $this->root) ?: '.')
+            : Path::canonicalize($path);
+    }
+
+    private function neonList(array $paths, int $indent = 4): string
+    {
+        $list = '';
+        foreach ($paths as $path) {
+            $list .= str_repeat(' ', $indent) . '- ' . json_encode($path, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+        }
+
+        return $list;
+    }
+
+    private function fixerConfig(array $paths, string $configFile): string
+    {
+        $paths = $this->phpList([...$paths, $configFile]);
+        $vendor = var_export($this->vendor, true);
+
+        return <<<PHP
+            <?php
+
+            declare(strict_types=1);
+
+            use Stickee\Canary\ToolConfig;
+
+            return ToolConfig::fixer(__DIR__, $paths, $vendor, [
+                'ordered_class_elements' => ['order' => ['use_trait']],
+            ]);
+
+            PHP;
+    }
+
+    private function rectorConfig(array $paths, bool $laravel): string
+    {
+        $paths = $this->phpList($paths);
+        $vendor = var_export($this->vendor, true);
+        $laravel = var_export($laravel, true);
+
+        return <<<PHP
+            <?php
+
+            declare(strict_types=1);
+
+            use Stickee\Canary\ToolConfig;
+
+            return ToolConfig::rector(__DIR__, $paths, $vendor, $laravel);
+
+            PHP;
+    }
+
+    private function phpList(array $paths): string
+    {
+        return '[' . implode(', ', array_map(static fn (string $path): string => var_export($path, true), $paths)) . ']';
+    }
+
+    private function existingConfig(array $names): ?string
+    {
+        foreach ($names as $name) {
+            if (file_exists($this->root . "/$name") || is_link($this->root . "/$name")) {
+                return $name;
+            }
+        }
+
+        return null;
+    }
+
+    private function writeConfig(string $name, string $contents, bool $force): void
+    {
+        $exists = $this->existingConfig([$name]) !== null;
+        if ($exists && !$force) {
+            return;
+        }
+
+        $path = $this->root . "/$name";
+        $filesystem = new Filesystem();
+        $temporary = $filesystem->tempnam($this->root, '.canary-');
+        try {
+            if (file_put_contents($temporary, $contents) !== strlen($contents)) {
+                throw new RuntimeException("Could not write $name.");
+            }
+
+            $permissions = is_file($path) && !is_link($path) ? fileperms($path) : false;
+            $filesystem->chmod($temporary, $permissions === false ? 0o666 & ~umask() : $permissions & 0o777);
+            if (!$force && $this->existingConfig([$name]) !== null) {
+                return;
+            }
+
+            // Replace the config itself even if it is a link to another file.
+            $filesystem->rename($temporary, $path, true);
+        } finally {
+            $filesystem->remove($temporary);
+        }
+
+        $action = $exists ? 'Overwrote' : 'Created';
+        fwrite(STDOUT, "$action $name.\n");
+    }
+
+    private function ignoreFixerCache(): void
+    {
+        $file = $this->root . '/.gitignore';
+        $existing = is_file($file) ? $this->readFile($file) : '';
+        if (preg_match('~^/?[.]php-cs-fixer[.]cache\r?$~m', $existing)) {
+            return;
+        }
+
+        $newline = $existing === '' || str_ends_with($existing, "\n") ? '' : "\n";
+        if (file_put_contents($file, $newline . ".php-cs-fixer.cache\n", FILE_APPEND) === false) {
+            throw new RuntimeException('Could not update .gitignore.');
+        }
+    }
+
+    private function readFile(string $path): string
+    {
+        $contents = file_get_contents($path);
+        if ($contents === false) {
+            throw new RuntimeException("Could not read $path.");
+        }
+
+        return $contents;
+    }
+
+    private function composer(array $arguments): void
+    {
+        $composer = getenv('COMPOSER_BINARY') ?: 'composer';
+        $process = new Process([$composer, '--no-interaction', ...$arguments], $this->root);
+        $process->setTimeout(null);
+        $status = $process->run(static function (string $type, string $output): void {
+            fwrite($type === Process::ERR ? STDERR : STDOUT, $output);
+        });
+        if ($status !== 0) {
+            throw new RuntimeException("Composer {$arguments[0]} failed with exit code $status.");
+        }
+    }
+}
