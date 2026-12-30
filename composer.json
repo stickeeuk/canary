@@ -48,6 +48,9 @@
             "Stickee\\PhpCsFixerConfig\\": "src/PhpCsFixerConfig/"
         }
     },
+    "scripts": {
+        "test": "bash tests/smoke.sh"
+    },
     "suggest": {
         "driftingly/rector-laravel": "Laravel refactoring rules, installed by canary init for Laravel projects",
         "larastan/larastan": "Laravel static analysis, installed by canary init for Laravel projects"
