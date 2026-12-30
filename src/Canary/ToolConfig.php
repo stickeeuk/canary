@@ -60,4 +60,17 @@ final class ToolConfig
 
         return $config;
     }
+
+    /** @param list<class-string> $rules */
+    public static function withRectorSkips(array $rules, callable $config): callable
+    {
+        if ($config instanceof RectorConfigBuilder) {
+            return $config->withSkip($rules);
+        }
+
+        return static function (RectorConfig $rector) use ($config, $rules): void {
+            $config($rector);
+            $rector->skip($rules);
+        };
+    }
 }

@@ -6,14 +6,6 @@
     </picture>
 </p>
 
-<p align="center">
-    <img src="https://img.shields.io/github/contributors/stickeeuk/canary" alt="Contributors">
-    <a href="https://packagist.org/packages/stickee/canary"><img src="https://img.shields.io/packagist/dt/stickee/canary" alt="Total Downloads"></a>
-    <a href="https://packagist.org/packages/stickee/canary"><img src="https://img.shields.io/packagist/l/stickee/canary" alt="License"></a>
-    <a href="https://packagist.org/packages/stickee/canary"><img src="https://img.shields.io/packagist/v/stickee/canary" alt="Latest Stable Version"></a>
-    <a href="https://packagist.org/packages/stickee/canary"><img src="https://img.shields.io/packagist/dependency-v/stickee/canary/php" alt="PHP Version"></a>
-</p>
-
 # Stickee Canary
 
 Canary bundles Stickee's coding standards, static analysis, and refactoring rules for PHP libraries and Laravel projects.
@@ -33,7 +25,8 @@ Other projects use PHPStan. For a standalone library that uses individual Illumi
 
 Every run of `canary init` sets `analyse`, `analyze`, `analyse:apply`, `analyze:apply`, `refactor`, and `refactor:apply` in `composer.json`, replacing any existing definitions for those scripts. It removes the old Canary defaults for `fix`, `suggest`, and `improve`. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed and adds the PHP CS Fixer cache to `.gitignore`. Commit the changes in your project.
 
-Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits. Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer. The cache entry in `.gitignore` is added only if needed.
+Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits.
+Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer.
 
 ## Usage
 
@@ -43,6 +36,9 @@ Run `composer exec -- canary init --force` to regenerate the tool configs and re
 | `composer analyse:apply` or `composer analyze:apply` | Apply Pint's formatting changes. |
 | `composer refactor` | Show Rector's proposed changes without editing source files. |
 | `composer refactor:apply` | Apply Rector's changes and run Pint on the files Rector changed. |
+| `composer refactor -- --ignore-all` | Add reported rules to the config's global skip list and repeat the dry run until it passes, up to five passes. |
+
+Use `composer refactor -- --ignore-all` when adding Canary's refactor check to CI for an existing project. Commit the updated Rector config so you can enable the check immediately while deferring existing findings. Then remove one rule from the skip list at a time, fix its findings, and commit the changes to turn that rule back on in CI.
 
 Pass file paths directly, as in `composer analyse src/Example.php` or `composer refactor:apply src/Example.php`. Use `--` before tool options, as in `composer analyse:apply -- --verbose`.
 
