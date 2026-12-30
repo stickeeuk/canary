@@ -9,6 +9,7 @@ use PhpCsFixer\Config;
 use PhpCsFixer\Console\ConfigurationResolver;
 use PhpCsFixer\ToolInfo;
 use RuntimeException;
+use Stickee\Canary\PhpstanBaseline;
 use Stickee\Canary\ProcessRunner;
 
 final class AnalyseCommand
@@ -19,13 +20,24 @@ final class AnalyseCommand
     public function run(array $arguments, bool $apply, bool $outputToStderr = false): int
     {
         $runner = new ProcessRunner($this->root);
+        $phpstan = InstalledVersions::getInstallPath('phpstan/phpstan') . '/phpstan';
+        $command = [PHP_BINARY, $phpstan, 'analyse'];
+
+        $separator = array_search('--', $arguments, true);
+        $options = $separator === false ? $arguments : array_slice($arguments, 0, $separator);
+        if (in_array('--ignore-all', $options, true)) {
+            if ($apply || $arguments !== ['--ignore-all']) {
+                throw new RuntimeException('Use --ignore-all on its own to baseline the paths in your PHPStan config.');
+            }
+
+            return (new PhpstanBaseline($this->root))->generate($runner, $command);
+        }
+
         $paths = $this->analysisPaths($arguments);
         if ($paths === null) {
             return $this->runPint($runner, $arguments, $apply, $outputToStderr);
         }
 
-        $phpstan = InstalledVersions::getInstallPath('phpstan/phpstan') . '/phpstan';
-        $command = [PHP_BINARY, $phpstan, 'analyse'];
         $pathArguments = $paths === [] ? [] : ['--', ...$paths];
         $fixStatus = $apply && $this->allowsPhpstanFixes($arguments)
             ? $this->applyPhpstanFixes($runner, [...$command, '--fix', '--no-ansi', '--no-progress', ...$pathArguments], $outputToStderr)

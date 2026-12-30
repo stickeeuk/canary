@@ -10,6 +10,7 @@ use Stickee\Canary\Setup;
 $arguments = array_slice($argv, 1);
 $usage = "Usage: canary init [--phpstan|--larastan] [--force]\n
     canary analyse|analyze [--apply] [paths or Pint options]\n
+    canary analyse|analyze --ignore-all\n
     canary refactor [--apply|--ignore-all] [paths or Rector options]\n";
 
 if (in_array($arguments, [[], ['--help'], ['-h'], ['init', '--help']], true)) {

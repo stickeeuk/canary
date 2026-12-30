@@ -34,11 +34,14 @@ Canary uses the existing filenames it detects for PHPStan, PHP CS Fixer, and Rec
 | --- | --- |
 | `composer analyse` or `composer analyze` | Check code style with Pint and run PHPStan, with Larastan when enabled in the project's PHPStan config. |
 | `composer analyse:apply` or `composer analyze:apply` | Apply available PHPStan and Larastan fixes, format with Pint, and report remaining static-analysis errors. |
+| `composer analyse -- --ignore-all` | Baseline existing PHPStan and Larastan findings and recheck static analysis. |
 | `composer refactor` | Show Rector's proposed changes without editing source files. |
 | `composer refactor:apply` | Apply Rector's changes and run Pint on the files Rector changed. |
 | `composer refactor -- --ignore-all` | Add reported rules to the config's global skip list and repeat the dry run until it passes, up to five passes. |
 
 Use `composer refactor -- --ignore-all` when adding Canary's refactor check to CI for an existing project. Commit the updated Rector config so you can enable the check immediately while deferring existing findings. Then remove one rule from the skip list at a time, fix its findings, and commit the changes to turn that rule back on in CI.
+
+Use `composer analyse -- --ignore-all` to generate or refresh `phpstan-baseline.neon` for all paths in the project's PHPStan config. Canary includes the baseline in that config and reruns static analysis. It repeats up to five times while the baseline keeps changing. Findings that PHPStan cannot put in a baseline still fail the check. Commit the baseline and config to defer current findings while continuing to check for new ones. [PHPStan baselines](https://phpstan.org/user-guide/baseline)
 
 Pass file paths directly, as in `composer analyse src/Example.php` or `composer refactor:apply src/Example.php`. `analyse` passes those paths to both checks. Options passed to `analyse` apply to Pint. Use `--` before Composer script options, as in `composer analyse -- --verbose`.
 
