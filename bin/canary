@@ -1,0 +1,80 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Stickee\Canary\Commands\AnalyseCommand;
+use Stickee\Canary\Commands\RefactorCommand;
+use Stickee\Canary\Setup;
+
+$arguments = array_slice($argv, 1);
+$usage = "Usage: canary init [--phpstan|--larastan] [--force] [--clean]\n
+    canary analyse|analyze [--apply] [paths or Pint options]\n
+    canary analyse|analyze --ignore-all\n
+    canary refactor [--apply|--ignore-all] [paths or Rector options]\n";
+
+if (in_array($arguments, [[], ['--help'], ['-h'], ['init', '--help']], true)) {
+    fwrite(STDOUT, $usage);
+    exit(0);
+}
+
+$command = array_shift($arguments);
+$force = $command === 'init' && in_array('--force', $arguments, true);
+$clean = $command === 'init' && in_array('--clean', $arguments, true);
+if ($command === 'init') {
+    foreach (['--force', '--clean'] as $flag) {
+        $index = array_search($flag, $arguments, true);
+        if ($index !== false) {
+            array_splice($arguments, $index, 1);
+        }
+    }
+}
+
+if (($command === 'init' && !in_array($arguments, [[], ['--phpstan'], ['--larastan']], true))
+    || !in_array($command, ['init', 'analyse', 'analyze', 'refactor'], true)) {
+    fwrite(STDERR, $usage);
+    exit(1);
+}
+
+$autoload = $GLOBALS['_composer_autoload_path'] ?? dirname(__DIR__) . '/vendor/autoload.php';
+if (!is_file($autoload)) {
+    fwrite(STDERR, "Install Canary with Composer before running this command.\n");
+    exit(1);
+}
+
+try {
+    require_once $autoload;
+
+    $root = getcwd();
+
+    if ($root === false) {
+        throw new RuntimeException('Could not determine the project directory.');
+    }
+
+    if ($command === 'init') {
+        (new Setup($root, dirname($autoload)))->run($arguments[0] ?? null, $force, $clean);
+        exit(0);
+    }
+
+    $apply = false;
+    foreach ($arguments as $index => $argument) {
+        if ($argument === '--') {
+            break;
+        }
+
+        if ($argument === '--apply') {
+            unset($arguments[$index]);
+            $apply = true;
+        }
+    }
+
+    $handler = match ($command) {
+        'analyse', 'analyze' => new AnalyseCommand($root),
+        'refactor' => new RefactorCommand($root),
+    };
+
+    exit($handler->run(array_values($arguments), $apply));
+} catch (Throwable $error) {
+    fwrite(STDERR, "Canary: {$error->getMessage()}\n");
+    exit(1);
+}

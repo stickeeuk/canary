@@ -1,0 +1,11 @@
+parameters:
+    excludePaths:
+        analyseAndScan:
+            - %currentWorkingDirectory%/database/*/*.php (?)
+    ignoreErrors:
+        - message: '#Access to an undefined property App\\Nova\\[a-zA-Z0-9\\_]+::\$[a-zA-Z0-9\\_]+\.#'
+          reportUnmatched: false
+        - message: '#PHPDoc tag @param has invalid value#'
+          reportUnmatched: false
+    universalObjectCratesClasses:
+        - Laravel\Nova\Fields\ActionFields
