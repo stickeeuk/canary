@@ -90,7 +90,7 @@ To test in a project add the following to your `composer.json` under `repositori
 Then run
 
 ```sh
-composer require --dev 'stickee/canary:^5' --with-all-dependencies
+composer require --dev 'stickee/canary:^5@dev' --with-all-dependencies --no-interaction
 composer exec -- canary init --force
 ```
 
