@@ -93,7 +93,7 @@ final class RefactorCommand
 
         $analyse = new AnalyseCommand($this->root);
         foreach (array_chunk($files, 100) as $batch) {
-            $status = $analyse->run(['--', ...$batch], apply: true, outputToStderr: $jsonOutput) ?: $status;
+            $status = $analyse->format(['--', ...$batch], outputToStderr: $jsonOutput) ?: $status;
         }
 
         return $status;

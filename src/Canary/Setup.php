@@ -74,7 +74,7 @@ final class Setup
 
         $fixer = $this->existingConfig(['.php-cs-fixer.php', '.php-cs-fixer.dist.php']);
         if ($fixer === null || $force) {
-            $fixer ??= '.php-cs-fixer.php';
+            $fixer ??= '.php-cs-fixer.dist.php';
             $fixerPaths = $this->projectPaths([
                 ...$sourcePaths,
                 ...$this->autoloadPaths($project['autoload-dev'] ?? []),
@@ -84,7 +84,8 @@ final class Setup
             ]);
             $this->writeConfig($fixer, $this->fixerConfig($fixerPaths, $fixer), $force);
         }
-        $this->writeConfig('rector.php', $this->rectorConfig($sourcePaths, $laravel), $force);
+        $rector = $this->existingConfig(['rector.php', 'rector.dist.php']) ?? 'rector.dist.php';
+        $this->writeConfig($rector, $this->rectorConfig($sourcePaths, $laravel), $force);
         $this->ignoreFixerCache();
 
         foreach (self::SCRIPTS as $name => $command) {
@@ -98,7 +99,7 @@ final class Setup
         }
 
         $analyser = $laravel ? 'Larastan' : 'PHPStan';
-        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse for Pint or composer refactor for Rector. Use composer analyse:apply or composer refactor:apply to apply changes.\n");
+        fwrite(STDOUT, "Canary setup complete. Run composer analyse for Pint and $analyser or composer refactor for Rector. Use composer analyse:apply or composer refactor:apply to apply changes.\n");
     }
 
     private function readManifest(): array

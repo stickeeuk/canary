@@ -2,15 +2,21 @@
 
 ## Upgrading from Canary 4
 
-After upgrading `stickee/canary`, run setup again from the root of your project.
+From the root of your project, update your development dependency to Canary 5 and allow Composer to update related dependencies.
 
 ```sh
-composer exec -- canary init
+composer require --dev 'stickee/canary:^5' --with-all-dependencies
+```
+
+After Composer finishes, run Canary setup again.
+
+```sh
+composer exec -- canary init --force
 ```
 
 For Laravel projects, this adds the Laravel analysis and refactoring dependencies directly to your development requirements. Every run of `canary init` replaces existing definitions for `analyse`, `analyze`, and `refactor` with Canary's defaults and removes the old Canary defaults for `fix`, `suggest`, and `improve`. Custom definitions for the old script names and existing tool configs are preserved during a regular init. Canary still provides the `Stickee\PhpCsFixerConfig` classes, so existing PHP CS Fixer configs using that namespace continue to work.
 
-`composer analyse` checks formatting with Pint. Use `composer analyse -- --apply` in place of `composer fix` to apply formatting. Use `composer refactor` in place of `composer suggest` to preview Rector changes. Use `composer refactor -- --apply` in place of `composer improve` to apply them and format the files Rector changed. Canary requires Rector 2.8.5 or later. In workflows that use `composer analyse` for PHPStan diagnostics, use `vendor/bin/phpstan analyse` with the same PHPStan options.
+`composer analyse` checks formatting with Pint and runs PHPStan or Larastan. Use `composer analyse:apply` in place of `composer fix` to apply available static-analysis fixes and format the code. Use `composer refactor` in place of `composer suggest` to preview Rector changes. Use `composer refactor:apply` in place of `composer improve` to apply them and format the files Rector changed. Canary requires PHPStan 2.3.5 or later and Rector 2.8.5 or later. If a workflow passes PHPStan options, use `vendor/bin/phpstan analyse` with those options.
 
 If your project directly requires any of `stickee/larastan-config`, `stickee/php-cs-fixer-config`, or `stickee/rector-config`, remove those requirements after migrating any references to their installed files. The relation return-type migration config is now at `vendor/stickee/canary/dist/add-generic-return-type-to-relations.php`.
 
@@ -65,7 +71,7 @@ If you have any issues with this you can try:
 # removing the memory limit
 vendor/bin/rector process app -c vendor/stickee/rector-config/dist/add-generic-return-type-to-relations.php --memory-limit=-1
 ```
-and/or 
+and/or
 
 ```sh
 # limit Rector to only the models directory
