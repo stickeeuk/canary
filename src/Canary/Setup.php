@@ -72,21 +72,18 @@ final class Setup
         $ci = $this->readFile(dirname(__DIR__, 2) . '/dist/phpstan.ci.neon');
         $this->writeConfig('phpstan.ci.neon', str_replace('phpstan.dist.neon', $phpstan, $ci), $force);
 
-        $fixer = $this->existingConfig(['.php-cs-fixer.php', '.php-cs-fixer.dist.php']);
-        if ($fixer === null || $force) {
-            $fixer ??= '.php-cs-fixer.dist.php';
-            $fixerPaths = $this->projectPaths([
+        if ($this->existingConfig(['pint.json']) === null || $force) {
+            $pintPaths = $this->projectPaths([
                 ...$sourcePaths,
                 ...$this->autoloadPaths($project['autoload-dev'] ?? []),
                 'config',
                 'routes',
                 'tests',
             ]);
-            $this->writeConfig($fixer, $this->fixerConfig($fixerPaths, $fixer), $force);
+            $this->writeConfig('pint.json', $this->pintConfig($pintPaths), $force);
         }
         $rector = $this->existingConfig(['rector.php', 'rector.dist.php']) ?? 'rector.dist.php';
         $this->writeConfig($rector, $this->rectorConfig($sourcePaths, $laravel), $force);
-        $this->ignoreFixerCache();
 
         foreach (self::SCRIPTS as $name => $command) {
             $this->composer(['config', "scripts.$name", $command]);
@@ -242,23 +239,30 @@ final class Setup
         return $list;
     }
 
-    private function fixerConfig(array $paths, string $configFile): string
+    /** @param list<string> $paths */
+    private function pintConfig(array $paths): string
     {
-        $paths = $this->phpList([...$paths, $configFile]);
-        $vendor = var_export($this->vendor, true);
+        $config = json_decode($this->readFile(PintConfig::DEFAULT_FILE), true, flags: JSON_THROW_ON_ERROR);
+        $isDirectory = fn (string $path): bool => is_dir(Path::join($this->root, $path));
+        $directories = array_values(array_filter($paths, $isDirectory));
+        $customVendor = $this->vendor !== 'vendor' && $this->vendor !== '.'
+            && Path::isBasePath($this->root, Path::makeAbsolute($this->vendor, $this->root));
 
-        return <<<PHP
-            <?php
+        if ($directories === $paths && !$customVendor) {
+            $config['in'] = $directories;
+        } else {
+            // Pint's "in" accepts directories. Filter relative to the root when Composer also lists individual files.
+            $config['in'] = ['.'];
+            if ($paths !== ['.']) {
+                $allowed = array_map(static fn (string $path): string => preg_quote($path, '~') . ($isDirectory($path) ? '/' : '\z'), $paths);
+                $config['notPath'] = ['~\A(?!(?:' . implode('|', $allowed) . '))~'];
+            }
+            if ($customVendor) {
+                $config['exclude'] = [$this->vendor];
+            }
+        }
 
-            declare(strict_types=1);
-
-            use Stickee\Canary\ToolConfig;
-
-            return ToolConfig::fixer(__DIR__, $paths, $vendor, [
-                'ordered_class_elements' => ['order' => ['use_trait']],
-            ]);
-
-            PHP;
+        return json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
     }
 
     private function rectorConfig(array $paths, bool $laravel): string
@@ -324,20 +328,6 @@ final class Setup
 
         $action = $exists ? 'Overwrote' : 'Created';
         fwrite(STDOUT, "$action $name.\n");
-    }
-
-    private function ignoreFixerCache(): void
-    {
-        $file = $this->root . '/.gitignore';
-        $existing = is_file($file) ? $this->readFile($file) : '';
-        if (preg_match('~^/?[.]php-cs-fixer[.]cache\r?$~m', $existing)) {
-            return;
-        }
-
-        $newline = $existing === '' || str_ends_with($existing, "\n") ? '' : "\n";
-        if (file_put_contents($file, $newline . ".php-cs-fixer.cache\n", FILE_APPEND) === false) {
-            throw new RuntimeException('Could not update .gitignore.');
-        }
     }
 
     private function readFile(string $path): string

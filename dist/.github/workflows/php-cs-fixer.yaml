@@ -14,7 +14,7 @@ jobs:
       - name: Install Composer dependencies
         uses: php-actions/composer@v6
       - name: Format PHP
-        run: composer fix
+        run: vendor/bin/pint
       - name: Commit changes
         uses: stefanzweifel/git-auto-commit-action@v4
         with:

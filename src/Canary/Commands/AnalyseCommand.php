@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Stickee\Canary\Commands;
 
 use Composer\InstalledVersions;
-use PhpCsFixer\Config;
-use PhpCsFixer\Console\ConfigurationResolver;
-use PhpCsFixer\ToolInfo;
 use RuntimeException;
+use Stickee\Canary\PhpdocFormatter;
 use Stickee\Canary\PhpstanBaseline;
+use Stickee\Canary\PintConfig;
 use Stickee\Canary\ProcessRunner;
+use Symfony\Component\Console\Input\ArgvInput;
 
 final class AnalyseCommand
 {
@@ -30,7 +30,12 @@ final class AnalyseCommand
                 throw new RuntimeException('Use --ignore-all on its own to baseline the paths in your PHPStan config.');
             }
 
-            return (new PhpstanBaseline($this->root))->generate($runner, $command);
+            $baselineStatus = (new PhpstanBaseline($this->root))->generate($runner, $command);
+            $input = new ArgvInput(['canary']);
+            $config = (new PintConfig($this->root))->load($input);
+            $phpdocStatus = (new PhpdocFormatter($this->root))->run($runner, $input, $config, [], false, $outputToStderr);
+
+            return $baselineStatus ?: $phpdocStatus;
         }
 
         $paths = $this->analysisPaths($arguments);
@@ -43,7 +48,7 @@ final class AnalyseCommand
             ? $this->applyPhpstanFixes($runner, [...$command, '--fix', '--no-ansi', '--no-progress', ...$pathArguments], $outputToStderr)
             : 0;
 
-        $pintStatus = $this->runPint($runner, $arguments, $apply, $outputToStderr);
+        $formatStatus = $this->runFormatters($runner, $arguments, $paths, $apply, $outputToStderr);
 
         if ($fixStatus !== 0) {
             return $fixStatus;
@@ -51,13 +56,41 @@ final class AnalyseCommand
 
         $phpstanStatus = $runner->run([...$command, ...$pathArguments], $outputToStderr);
 
-        return $phpstanStatus ?: $pintStatus;
+        return $phpstanStatus ?: $formatStatus;
     }
 
     /** @param list<string> $arguments */
     public function format(array $arguments, bool $outputToStderr = false): int
     {
-        return $this->runPint(new ProcessRunner($this->root), $arguments, true, $outputToStderr);
+        return $this->runFormatters(new ProcessRunner($this->root), $arguments, $this->analysisPaths($arguments), true, $outputToStderr);
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param list<string>|null $paths
+     */
+    private function runFormatters(ProcessRunner $runner, array $arguments, ?array $paths, bool $apply, bool $outputToStderr): int
+    {
+        if ($paths === null) {
+            return $this->runPint($runner, $arguments, $apply, $outputToStderr);
+        }
+
+        $input = new ArgvInput(['canary', ...$arguments]);
+        $pint = new PintConfig($this->root);
+        $config = $pint->load($input);
+        // Expand PHPDoc names before Pint so it can clean up imports that become unused.
+        $phpdocStatus = (new PhpdocFormatter($this->root))->run(
+            $runner,
+            $input,
+            $config,
+            $paths,
+            $apply,
+            $outputToStderr || $input->hasParameterOption('--format', true),
+        );
+
+        $pintStatus = $this->runPint($runner, $arguments, $apply, $outputToStderr, $pint->keepQualifiedPhpdoc($input, $config));
+
+        return $pintStatus ?: $phpdocStatus;
     }
 
     /** @param list<string> $command */
@@ -82,56 +115,65 @@ final class AnalyseCommand
         $options = $separator === false ? $arguments : array_slice($arguments, 0, $separator);
 
         // Pint's Git filters do not constrain PHPStan's edits.
-        return preg_grep('/^--(?:test$|dirty$|diff(?:=|$))/', $options) === [];
+        return preg_grep('/^--(?:test$|bail$|dirty$|diff(?:=|$))/', $options) === [];
     }
 
-    /** @param list<string> $arguments */
-    private function runPint(ProcessRunner $runner, array $arguments, bool $apply, bool $outputToStderr): int
+    /**
+     * @param list<string> $arguments
+     * @param array<string, mixed>|null $phpdocConfig
+     */
+    private function runPint(ProcessRunner $runner, array $arguments, bool $apply, bool $outputToStderr, ?array $phpdocConfig = null): int
     {
         $pint = InstalledVersions::getInstallPath('laravel/pint') . '/builds/pint';
         $command = $apply ? [PHP_BINARY, $pint] : [PHP_BINARY, $pint, '--test'];
-        $readStdin = in_array('-', $arguments, true);
+        $readStdin = $this->usesPintStdin($arguments);
 
-        if ($this->usesPintConfig($arguments)) {
+        if ($phpdocConfig === null) {
+            if (!$this->usesPintConfig($arguments)) {
+                $command[] = '--config=' . PintConfig::DEFAULT_FILE;
+            }
+
             return $runner->run([...$command, ...$arguments], $outputToStderr, $readStdin);
         }
 
-        $resolver = new ConfigurationResolver(new Config(), ['path' => []], $this->root, new ToolInfo());
-        // Pint can use PHP CS Fixer's built-in rules. Registered project fixers are unavailable in Pint.
-        $rules = array_filter($resolver->getRules(), static fn (string $name): bool => !str_contains($name, '/'), ARRAY_FILTER_USE_KEY);
-        $config = tempnam(sys_get_temp_dir(), 'canary-pint-');
-
-        if ($config === false) {
-            throw new RuntimeException('Could not create a temporary Pint configuration.');
+        $path = tempnam(sys_get_temp_dir(), 'canary-pint-');
+        if ($path === false) {
+            throw new RuntimeException('Could not create a temporary Pint config.');
         }
 
         try {
-            $json = json_encode(['preset' => 'empty', 'rules' => (object) $rules], JSON_THROW_ON_ERROR);
-
-            if (file_put_contents($config, $json) !== strlen($json)) {
-                throw new RuntimeException('Could not write the temporary Pint configuration.');
+            $json = json_encode($phpdocConfig, JSON_THROW_ON_ERROR);
+            if (file_put_contents($path, $json) !== strlen($json)) {
+                throw new RuntimeException('Could not write the temporary Pint config.');
             }
 
-            $command[] = "--config={$config}";
-            if ($arguments !== []) {
-                return $runner->run([...$command, ...$arguments], $outputToStderr, $readStdin);
-            }
-
-            $files = [];
-            foreach ($resolver->getFinder() as $file) {
-                $files[] = $file->getPathname();
-            }
-
-            $status = 0;
-            foreach (array_chunk($files, 100) as $batch) {
-                $result = $runner->run([...$command, '--', ...$batch], $outputToStderr);
-                $status = $result ?: $status;
-            }
-
-            return $status;
+            return $runner->run([...$command, "--config={$path}", ...$this->withoutPintConfigOptions($arguments)], $outputToStderr, $readStdin);
         } finally {
-            unlink($config);
+            unlink($path);
         }
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @return list<string>
+     */
+    private function withoutPintConfigOptions(array $arguments): array
+    {
+        $forwarded = [];
+        for ($index = 0; $index < count($arguments); $index++) {
+            $argument = $arguments[$index];
+            if ($argument === '--') {
+                return [...$forwarded, ...array_slice($arguments, $index)];
+            }
+
+            if ($argument === '--config') {
+                $index++;
+            } elseif ($argument !== '--no-config' && !str_starts_with($argument, '--config=')) {
+                $forwarded[] = $argument;
+            }
+        }
+
+        return $forwarded;
     }
 
     /**
@@ -140,7 +182,7 @@ final class AnalyseCommand
      */
     private function analysisPaths(array $arguments): ?array
     {
-        if (in_array('-', $arguments, true)) {
+        if ($this->usesPintStdin($arguments)) {
             return null;
         }
 
@@ -167,10 +209,16 @@ final class AnalyseCommand
     }
 
     /** @param list<string> $arguments */
+    private function usesPintStdin(array $arguments): bool
+    {
+        return in_array('-', $arguments, true)
+            || (new ArgvInput(['canary', ...$arguments]))->hasParameterOption('--stdin-filename', true);
+    }
+
+    /** @param list<string> $arguments */
     private function usesPintConfig(array $arguments): bool
     {
-        if (is_file($this->root . '/pint.json')
-            || (!is_file($this->root . '/.php-cs-fixer.php') && !is_file($this->root . '/.php-cs-fixer.dist.php'))) {
+        if (is_file($this->root . '/pint.json')) {
             return true;
         }
 
