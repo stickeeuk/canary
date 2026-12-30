@@ -21,6 +21,10 @@ final class Setup
     private const SCRIPTS = [
         'analyse' => 'canary analyse',
         'analyze' => '@analyse',
+        'refactor' => 'canary refactor',
+    ];
+
+    private const LEGACY_SCRIPTS = [
         'fix' => 'canary fix',
         'improve' => 'canary improve',
         'suggest' => 'canary suggest',
@@ -84,8 +88,14 @@ final class Setup
             $this->composer(['config', "scripts.$name", $command]);
         }
 
+        foreach (self::LEGACY_SCRIPTS as $name => $command) {
+            if (($project['scripts'][$name] ?? null) === $command) {
+                $this->composer(['config', '--unset', "scripts.$name"]);
+            }
+        }
+
         $analyser = $laravel ? 'Larastan' : 'PHPStan';
-        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse or fix for Pint, and composer suggest or improve for Rector.\n");
+        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse for Pint or composer refactor for Rector. Pass -- --apply to apply changes.\n");
     }
 
     private function readManifest(): array

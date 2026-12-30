@@ -2,51 +2,42 @@
 
 declare(strict_types=1);
 
-namespace Stickee\Canary;
+namespace Stickee\Canary\Commands;
 
 use Composer\InstalledVersions;
 use RuntimeException;
+use Stickee\Canary\ProcessRunner;
 use Symfony\Component\Filesystem\Path;
-use Symfony\Component\Process\Process;
 
-final class Rector
+final class RefactorCommand
 {
     public function __construct(private readonly string $root) {}
 
     /** @param list<string> $arguments */
-    public function run(array $arguments, bool $suggest): int
+    public function run(array $arguments, bool $apply): int
     {
         $rector = InstalledVersions::getInstallPath('rector/rector') . '/bin/rector';
         $command = [PHP_BINARY, $rector, 'process'];
+        $runner = new ProcessRunner($this->root);
         $separator = array_search('--', $arguments, true);
         $options = $separator === false ? $arguments : array_slice($arguments, 0, $separator);
 
         $readOnlyOptions = ['--dry-run', '--help', '--version'];
         $hasShortReadOnlyOption = preg_grep('/^-[nvqhV]*[nhV][nvqhV]*$/D', $options) !== [];
-        if ($suggest || array_intersect($options, $readOnlyOptions) !== [] || $hasShortReadOnlyOption) {
-            $mode = $suggest ? ['--dry-run'] : [];
+        if (!$apply || array_intersect($options, $readOnlyOptions) !== [] || $hasShortReadOnlyOption) {
+            $mode = $apply ? [] : ['--dry-run'];
 
-            return $this->process([...$command, ...$mode, ...$arguments])->run(
-                static function (string $type, string $output): void {
-                    fwrite($type === Process::ERR ? STDERR : STDOUT, $output);
-                },
-            );
+            return $runner->run([...$command, ...$mode, ...$arguments]);
         }
 
         [$outputFormat, $options] = $this->extractOutputFormat($options);
         $paths = $separator === false ? [] : array_slice($arguments, $separator);
-        $process = $this->process([...$command, '--output-format=json', ...$options, ...$paths]);
-        $status = $process->run(static function (string $type, string $output): void {
-            if ($type === Process::ERR) {
-                fwrite(STDERR, $output);
-            }
-        });
+        [$status, $output, $errorOutput] = $runner->capture([...$command, '--output-format=json', ...$options, ...$paths]);
 
-        $output = $process->getOutput();
         // Rector can print bootstrap output before its JSON report or exit early without a report.
         if (preg_match('/\{\s*"totals"\s*:/', $output, $matches, PREG_OFFSET_CAPTURE) !== 1) {
             fwrite($status === 0 ? STDOUT : STDERR, $output);
-            if ($status !== 0 && $output === '' && $process->getErrorOutput() === '') {
+            if ($status !== 0 && $output === '' && $errorOutput === '') {
                 fwrite(STDERR, "Rector exited with status {$status} before reporting changes.\n");
             }
 
@@ -84,9 +75,9 @@ final class Rector
             return $path;
         }, $files);
 
-        $formatter = new Formatter($this->root);
+        $analyse = new AnalyseCommand($this->root);
         foreach (array_chunk($files, 100) as $batch) {
-            $status = $formatter->run(['--', ...$batch], false, $jsonOutput) ?: $status;
+            $status = $analyse->run(['--', ...$batch], apply: true, outputToStderr: $jsonOutput) ?: $status;
         }
 
         return $status;
@@ -112,7 +103,7 @@ final class Rector
         }
 
         if (!in_array($format, ['console', 'json'], true)) {
-            throw new RuntimeException('Use --output-format=console or --output-format=json with canary improve.');
+            throw new RuntimeException('Use --output-format=console or --output-format=json with canary refactor --apply.');
         }
 
         return [$format, $arguments];
@@ -132,11 +123,5 @@ final class Rector
         if ($status === 0) {
             fwrite(STDOUT, sprintf("Rector changed %d %s.\n", $count, $count === 1 ? 'file' : 'files'));
         }
-    }
-
-    /** @param list<string> $command */
-    private function process(array $command): Process
-    {
-        return (new Process($command, $this->root))->setTimeout(null);
     }
 }

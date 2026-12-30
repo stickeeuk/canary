@@ -3,12 +3,14 @@
 
 declare(strict_types=1);
 
-use Stickee\Canary\Formatter;
-use Stickee\Canary\Rector;
+use Stickee\Canary\Commands\AnalyseCommand;
+use Stickee\Canary\Commands\RefactorCommand;
 use Stickee\Canary\Setup;
 
 $arguments = array_slice($argv, 1);
-$usage = "Usage: canary init [--phpstan|--larastan] [--force]\n       canary analyse|analyze|fix [paths or Pint options]\n       canary suggest|improve [paths or Rector options]\n";
+$usage = "Usage: canary init [--phpstan|--larastan] [--force]\n
+    canary analyse|analyze [--apply] [paths or Pint options]\n
+    canary refactor [--apply] [paths or Rector options]\n";
 
 if (in_array($arguments, [[], ['--help'], ['-h'], ['init', '--help']], true)) {
     fwrite(STDOUT, $usage);
@@ -26,7 +28,7 @@ if ($command === 'init') {
 }
 
 if (($command === 'init' && !in_array($arguments, [[], ['--phpstan'], ['--larastan']], true))
-    || !in_array($command, ['init', 'analyse', 'analyze', 'fix', 'suggest', 'improve'], true)) {
+    || !in_array($command, ['init', 'analyse', 'analyze', 'refactor'], true)) {
     fwrite(STDERR, $usage);
     exit(1);
 }
@@ -39,7 +41,9 @@ if (!is_file($autoload)) {
 
 try {
     require_once $autoload;
+
     $root = getcwd();
+
     if ($root === false) {
         throw new RuntimeException('Could not determine the project directory.');
     }
@@ -49,11 +53,24 @@ try {
         exit(0);
     }
 
-    if (in_array($command, ['analyse', 'analyze', 'fix'], true)) {
-        exit((new Formatter($root))->run($arguments, $command !== 'fix'));
+    $apply = false;
+    foreach ($arguments as $index => $argument) {
+        if ($argument === '--') {
+            break;
+        }
+
+        if ($argument === '--apply') {
+            unset($arguments[$index]);
+            $apply = true;
+        }
     }
 
-    exit((new Rector($root))->run($arguments, $command === 'suggest'));
+    $handler = match ($command) {
+        'analyse', 'analyze' => new AnalyseCommand($root),
+        'refactor' => new RefactorCommand($root),
+    };
+
+    exit($handler->run(array_values($arguments), $apply));
 } catch (Throwable $error) {
     fwrite(STDERR, "Canary: {$error->getMessage()}\n");
     exit(1);

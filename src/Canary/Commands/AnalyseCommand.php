@@ -2,27 +2,29 @@
 
 declare(strict_types=1);
 
-namespace Stickee\Canary;
+namespace Stickee\Canary\Commands;
 
 use Composer\InstalledVersions;
 use PhpCsFixer\Config;
 use PhpCsFixer\Console\ConfigurationResolver;
 use PhpCsFixer\ToolInfo;
 use RuntimeException;
-use Symfony\Component\Process\Process;
+use Stickee\Canary\ProcessRunner;
 
-final class Formatter
+final class AnalyseCommand
 {
     public function __construct(private readonly string $root) {}
 
     /** @param list<string> $arguments */
-    public function run(array $arguments, bool $check, bool $outputToStderr = false): int
+    public function run(array $arguments, bool $apply, bool $outputToStderr = false): int
     {
         $pint = InstalledVersions::getInstallPath('laravel/pint') . '/builds/pint';
-        $command = $check ? [PHP_BINARY, $pint, '--test'] : [PHP_BINARY, $pint];
+        $command = $apply ? [PHP_BINARY, $pint] : [PHP_BINARY, $pint, '--test'];
+        $runner = new ProcessRunner($this->root);
+        $readStdin = in_array('-', $arguments, true);
 
         if ($this->usesPintConfig($arguments)) {
-            return $this->runProcess([...$command, ...$arguments], $outputToStderr);
+            return $runner->run([...$command, ...$arguments], $outputToStderr, $readStdin);
         }
 
         $resolver = new ConfigurationResolver(new Config(), ['path' => []], $this->root, new ToolInfo());
@@ -43,7 +45,7 @@ final class Formatter
 
             $command[] = "--config={$config}";
             if ($arguments !== []) {
-                return $this->runProcess([...$command, ...$arguments], $outputToStderr);
+                return $runner->run([...$command, ...$arguments], $outputToStderr, $readStdin);
             }
 
             $files = [];
@@ -53,7 +55,7 @@ final class Formatter
 
             $status = 0;
             foreach (array_chunk($files, 100) as $batch) {
-                $result = $this->runProcess([...$command, '--', ...$batch], $outputToStderr);
+                $result = $runner->run([...$command, '--', ...$batch], $outputToStderr);
                 $status = $result ?: $status;
             }
 
@@ -82,20 +84,5 @@ final class Formatter
         }
 
         return false;
-    }
-
-    /** @param list<string> $command */
-    private function runProcess(array $command, bool $outputToStderr): int
-    {
-        $process = new Process($command, $this->root);
-        $process->setTimeout(null);
-
-        if (defined('STDIN') && in_array('-', $command, true)) {
-            $process->setInput(STDIN);
-        }
-
-        return $process->run(static function (string $type, string $output) use ($outputToStderr): void {
-            fwrite($type === Process::ERR || $outputToStderr ? STDERR : STDOUT, $output);
-        });
     }
 }

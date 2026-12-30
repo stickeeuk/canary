@@ -31,7 +31,7 @@ Canary uses Larastan for Laravel apps and packages. It detects Laravel from `art
 
 Other projects use PHPStan. For a standalone library that uses individual Illuminate components, run `composer exec -- canary init --phpstan` to select PHPStan explicitly. Use `--larastan` to select Larastan explicitly.
 
-Every run of `canary init` sets `analyse`, `analyze`, `fix`, `improve`, and `suggest` in `composer.json`, replacing any existing definitions for those scripts. Other Composer scripts are preserved. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed and adds the PHP CS Fixer cache to `.gitignore`. Commit the changes in your project.
+Every run of `canary init` sets `analyse`, `analyze`, and `refactor` in `composer.json`, replacing any existing definitions for those scripts. It removes the old Canary defaults for `fix`, `suggest`, and `improve`. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `.php-cs-fixer.php`, and `rector.php` as needed and adds the PHP CS Fixer cache to `.gitignore`. Commit the changes in your project.
 
 Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits. Canary uses the existing filenames it detects for PHPStan and PHP CS Fixer. The cache entry in `.gitignore` is added only if needed.
 
@@ -40,13 +40,13 @@ Run `composer exec -- canary init --force` to regenerate the tool configs and re
 | Command | What it does |
 | --- | --- |
 | `composer analyse` or `composer analyze` | Check code style with Pint without editing source files. |
-| `composer fix` | Apply Pint's formatting changes. |
-| `composer suggest` | Show Rector's proposed changes without editing source files. |
-| `composer improve` | Apply Rector's changes and run Pint on the files Rector changed. |
+| `composer analyse -- --apply` | Apply Pint's formatting changes. |
+| `composer refactor` | Show Rector's proposed changes without editing source files. |
+| `composer refactor -- --apply` | Apply Rector's changes and run Pint on the files Rector changed. |
 
-Pass a file to any command, for example `composer analyse -- src/Example.php` or `composer suggest -- src/Example.php`.
+Pass a file to either command, for example `composer analyse -- src/Example.php` or `composer refactor -- --apply src/Example.php`.
 
-Both Pint commands use the project's `pint.json` when present. Otherwise, Canary loads the built-in rules from `.php-cs-fixer.php` or `.php-cs-fixer.dist.php`. For a run with no arguments, it uses that config's file finder as well. Project-registered PHP CS Fixer rules are available through the PHP CS Fixer CLI.
+Both modes of `analyse` use the project's `pint.json` when present. Otherwise, Canary loads the built-in rules from `.php-cs-fixer.php` or `.php-cs-fixer.dist.php`. For a run with no paths or Pint options, it uses that config's file finder as well. Project-registered PHP CS Fixer rules are available through the PHP CS Fixer CLI.
 
 Run `vendor/bin/phpstan analyse` for PHPStan diagnostics, or add `--configuration=phpstan.ci.neon` for GitHub Actions output.
 
