@@ -23,10 +23,13 @@ Canary uses Larastan for Laravel apps and packages. It detects Laravel from `art
 
 Other projects use PHPStan. For a standalone library that uses individual Illuminate components, run `composer exec -- canary init --phpstan` to select PHPStan explicitly. Use `--larastan` to select Larastan explicitly.
 
-Every run of `canary init` sets `analyse`, `analyze`, `analyse:apply`, `analyze:apply`, `refactor`, and `refactor:apply` in `composer.json`, replacing any existing definitions for those scripts. It removes the old Canary defaults for `fix`, `suggest`, and `improve`. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `pint.json`, and `rector.dist.php` as needed. Commit the changes in your project.
+Every run of `canary init` sets `analyse`, `analyze`, `analyse:apply`, `analyze:apply`, `refactor`, and `refactor:apply` in `composer.json`, replacing any existing definitions for those scripts. It removes any scripts named `fix`, `suggest`, or `improve`. Setup creates `phpstan.dist.neon`, `phpstan.ci.neon`, `pint.dist.json`, and `rector.dist.php` as needed. Commit the generated configs, Composer changes, and `.gitignore`.
 
-Run `composer exec -- canary init --force` to regenerate the tool configs and replace local edits.
-Canary uses the existing filenames it detects for PHPStan and Rector.
+For local experiments, copy a shared config to `phpstan.neon`, `pint.json`, or `rector.php`. Canary uses the local config when present and falls back to the shared config otherwise. Setup adds the local filenames to `.gitignore`. The generated PHPStan CI config includes the shared PHPStan config.
+
+Run `composer exec -- canary init --force` to regenerate the shared tool configs.
+
+Run `composer exec -- canary init --clean` for a reset. It writes fresh `pint.dist.json`, `phpstan.dist.neon`, `phpstan.ci.neon`, and `rector.dist.php`, then removes local overrides and recognised legacy config files. It also removes workflows named `canary`, `php`, `phpstan`, `php-cs-fixer`, or `rector` with either a `.yml` or `.yaml` extension.
 
 ## Usage
 
@@ -43,15 +46,15 @@ Use `composer refactor -- --ignore-all` when adding Canary's refactor check to C
 
 Use `composer analyse -- --ignore-all` to generate or refresh `phpstan-baseline.neon` for all paths in the project's PHPStan config. Canary includes the baseline in that config and reruns static analysis. It repeats up to five times while the baseline keeps changing. Findings that PHPStan cannot put in a baseline still fail the check. Commit the baseline and config to defer current findings while continuing to check for new ones. [PHPStan baselines](https://phpstan.org/user-guide/baseline)
 
-Pass file paths directly, as in `composer analyse src/Example.php` or `composer refactor:apply src/Example.php`. `analyse` passes those paths to the formatters and static analysis. Use `--` before Composer script options, as in `composer analyse -- --verbose`.
+Pass file paths directly, as in `composer analyse src/Example.php` or `composer refactor:apply src/Example.php`. `analyse` passes those paths to the formatters and static analysis. Use `--dirty` or `--diff` without explicit paths to select files for formatting from Git. Use `--` before Composer script options, as in `composer analyse -- --verbose`.
 
-Canary uses Pint for PHP libraries and Laravel projects. Its default config uses Pint's Laravel preset with Stickee overrides, including the `!$value` negation style. Canary honours the project's `pint.json` or an explicit Pint config. Before setup, Canary uses its bundled rules with Pint's default file discovery. A separate PHP CS Fixer pass enforces fully qualified PHPDoc types because Pint cannot load that custom rule. Canary disables PHPDoc shortening for its Pint runs so both tools agree.
+Canary uses Pint for PHP libraries and Laravel projects. Its default config uses Pint's Laravel preset with Stickee overrides, including the `!$value` negation style. Pass `--config` to select an explicit Pint config. Before setup, Canary uses its bundled rules with Pint's default file discovery. A separate PHP CS Fixer pass enforces fully qualified PHPDoc types because Pint cannot load that custom rule. Canary disables PHPDoc shortening for its Pint runs so both tools agree.
 
 Canary reports formatting and static-analysis violations in the same run. To run static analysis by itself or pass PHPStan options, use `vendor/bin/phpstan analyse`. Add `--configuration=phpstan.ci.neon` for GitHub Actions output.
 
 Apply mode uses PHPStan's built-in `--fix`. Rules must provide an automated fix, and PHPStan can also remove unused ignores from source files, configuration and baselines. Static analysis runs in check mode with Pint's `--test`, `--bail`, `--dirty`, or `--diff` options. Pass explicit paths to scope formatting and static-analysis fixes to specific files. [PHPStan auto-fixes](https://phpstan.org/user-guide/fixing-errors-automatically)
 
-Canary uses the production autoload paths in a package's `composer.json` to find its source files. Laravel apps with an `app` directory use that directory for PHPStan and Rector. The generated `pint.json` also covers development autoload paths and existing `config`, `routes`, and `tests` directories. Display options such as `--verbose` use the same configured files. Edit the tool configurations to change the paths or rules for your project.
+Canary uses the production autoload paths in a package's `composer.json` to find its source files. Laravel apps with an `app` directory use that directory for PHPStan and Rector. The generated `pint.dist.json` also covers development autoload paths and existing `config`, `routes`, and `tests` directories. Display options such as `--verbose` use the same configured files. Edit the tool configurations to change the paths or rules for your project.
 
 ## Development
 

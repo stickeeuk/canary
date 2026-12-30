@@ -12,8 +12,22 @@ use Symfony\Component\Filesystem\Path;
 final class PintConfig
 {
     public const DEFAULT_FILE = __DIR__ . '/../../dist/pint.json';
+    public const DIST_CONFIG = 'pint.dist.json';
+    public const LOCAL_CONFIG = 'pint.json';
 
     public function __construct(private readonly string $root) {}
+
+    public function defaultPath(): string
+    {
+        foreach ([self::LOCAL_CONFIG, self::DIST_CONFIG] as $name) {
+            $path = Path::join($this->root, $name);
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+
+        return self::DEFAULT_FILE;
+    }
 
     /** @return array<string, mixed> */
     public function load(ArgvInput $input): array
@@ -23,13 +37,13 @@ final class PintConfig
         }
 
         $option = $input->getParameterOption('--config', null, true);
-        $path = $option !== null ? Path::makeAbsolute($option, $this->root) : Path::join($this->root, 'pint.json');
+        $path = $option !== null ? Path::makeAbsolute($option, $this->root) : $this->defaultPath();
         if (str_starts_with($path, 'http://')) {
             throw new RuntimeException('Pint configs must use HTTPS for remote URLs.');
         }
 
         if (!is_file($path) && !str_starts_with($path, 'https://')) {
-            return $option === null ? $this->read(self::DEFAULT_FILE) : [];
+            return [];
         }
 
         $config = $this->read($path);

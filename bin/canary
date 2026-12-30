@@ -8,7 +8,7 @@ use Stickee\Canary\Commands\RefactorCommand;
 use Stickee\Canary\Setup;
 
 $arguments = array_slice($argv, 1);
-$usage = "Usage: canary init [--phpstan|--larastan] [--force]\n
+$usage = "Usage: canary init [--phpstan|--larastan] [--force] [--clean]\n
     canary analyse|analyze [--apply] [paths or Pint options]\n
     canary analyse|analyze --ignore-all\n
     canary refactor [--apply|--ignore-all] [paths or Rector options]\n";
@@ -19,12 +19,14 @@ if (in_array($arguments, [[], ['--help'], ['-h'], ['init', '--help']], true)) {
 }
 
 $command = array_shift($arguments);
-$force = false;
+$force = $command === 'init' && in_array('--force', $arguments, true);
+$clean = $command === 'init' && in_array('--clean', $arguments, true);
 if ($command === 'init') {
-    $forceIndex = array_search('--force', $arguments, true);
-    if ($forceIndex !== false) {
-        array_splice($arguments, $forceIndex, 1);
-        $force = true;
+    foreach (['--force', '--clean'] as $flag) {
+        $index = array_search($flag, $arguments, true);
+        if ($index !== false) {
+            array_splice($arguments, $index, 1);
+        }
     }
 }
 
@@ -50,7 +52,7 @@ try {
     }
 
     if ($command === 'init') {
-        (new Setup($root, dirname($autoload)))->run($arguments[0] ?? null, $force);
+        (new Setup($root, dirname($autoload)))->run($arguments[0] ?? null, $force, $clean);
         exit(0);
     }
 

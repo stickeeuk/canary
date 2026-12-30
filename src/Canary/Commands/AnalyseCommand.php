@@ -43,6 +43,11 @@ final class AnalyseCommand
             return $this->runPint($runner, $arguments, $apply, $outputToStderr);
         }
 
+        // Pint's Git filters take precedence over positional paths.
+        if ($paths !== [] && (new ArgvInput(['canary', ...$arguments]))->hasParameterOption(['--dirty', '--diff'], true)) {
+            throw new RuntimeException('Pass explicit paths or use --dirty or --diff without paths.');
+        }
+
         $pathArguments = $paths === [] ? [] : ['--', ...$paths];
         $fixStatus = $apply && $this->allowsPhpstanFixes($arguments)
             ? $this->applyPhpstanFixes($runner, [...$command, '--fix', '--no-ansi', '--no-progress', ...$pathArguments], $outputToStderr)
@@ -130,7 +135,7 @@ final class AnalyseCommand
 
         if ($phpdocConfig === null) {
             if (!$this->usesPintConfig($arguments)) {
-                $command[] = '--config=' . PintConfig::DEFAULT_FILE;
+                $command[] = '--config=' . (new PintConfig($this->root))->defaultPath();
             }
 
             return $runner->run([...$command, ...$arguments], $outputToStderr, $readStdin);
@@ -218,10 +223,6 @@ final class AnalyseCommand
     /** @param list<string> $arguments */
     private function usesPintConfig(array $arguments): bool
     {
-        if (is_file($this->root . '/pint.json')) {
-            return true;
-        }
-
         foreach ($arguments as $argument) {
             if ($argument === '--') {
                 break;

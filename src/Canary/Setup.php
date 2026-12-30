@@ -13,9 +13,22 @@ use Symfony\Component\Process\Process;
 
 final class Setup
 {
-    private const PHPSTAN_CONFIGS = [
-        'phpstan.dist.neon', 'phpstan.neon.dist', '.phpstan.dist.neon',
-        '.phpstan.neon.dist', 'phpstan.neon', '.phpstan.neon',
+    private const PHPSTAN_DEFAULT = 'phpstan.dist.neon';
+    private const RECTOR_DEFAULT = 'rector.dist.php';
+
+    // Match PHPStan's discovery order among distribution configs.
+    private const PHPSTAN_DIST_CONFIGS = [
+        '.phpstan.neon.dist', 'phpstan.neon.dist', '.phpstan.dist.neon', self::PHPSTAN_DEFAULT,
+    ];
+
+    private const LOCAL_CONFIGS = [
+        'phpstan.neon', '.phpstan.neon', 'rector.php', PintConfig::LOCAL_CONFIG,
+    ];
+
+    private const LEGACY_CONFIGS = [
+        '.php_cs', '.php_cs.dist', '.php-cs-fixer.php', '.php-cs-fixer.dist.php',
+        'phpstan-laravel.neon', 'phpstan-rules.neon',
+        'canary.json', 'canary.yml', 'canary.yaml', '.canary.json', '.canary.yml', '.canary.yaml',
     ];
 
     private const SCRIPTS = [
@@ -27,11 +40,7 @@ final class Setup
         'refactor:apply' => 'canary refactor --apply',
     ];
 
-    private const LEGACY_SCRIPTS = [
-        'fix' => 'canary fix',
-        'improve' => 'canary improve',
-        'suggest' => 'canary suggest',
-    ];
+    private const LEGACY_SCRIPTS = ['fix', 'suggest', 'improve'];
 
     private readonly string $manifest;
     private readonly string $vendor;
@@ -42,9 +51,10 @@ final class Setup
         $this->vendor = $this->relativeToProject($vendor);
     }
 
-    public function run(?string $mode, bool $force = false): void
+    public function run(?string $mode, bool $force = false, bool $clean = false): void
     {
         $project = $this->readManifest();
+        $force = $force || $clean;
         $requirements = ($project['require'] ?? []) + ($project['require-dev'] ?? []);
         $hasBootstrap = is_file($this->root . '/bootstrap/app.php');
         $laravel = match ($mode) {
@@ -63,16 +73,15 @@ final class Setup
             : $this->projectPaths($this->autoloadPaths($project['autoload'] ?? []) ?: ['src', 'lib', 'app']);
         $sourcePaths = $sourcePaths ?: ['.'];
 
-        $phpstan = $this->existingConfig(self::PHPSTAN_CONFIGS);
-        if ($phpstan === null || $force) {
-            $phpstan ??= 'phpstan.dist.neon';
+        $phpstan = $clean ? self::PHPSTAN_DEFAULT : ($this->existingConfig(self::PHPSTAN_DIST_CONFIGS) ?? self::PHPSTAN_DEFAULT);
+        if ($this->existingConfig([$phpstan]) === null || $force) {
             $this->writeConfig($phpstan, $this->phpstanConfig($sourcePaths, $laravel), $force);
         }
 
         $ci = $this->readFile(dirname(__DIR__, 2) . '/dist/phpstan.ci.neon');
-        $this->writeConfig('phpstan.ci.neon', str_replace('phpstan.dist.neon', $phpstan, $ci), $force);
+        $this->writeConfig('phpstan.ci.neon', str_replace(self::PHPSTAN_DEFAULT, $phpstan, $ci), $force);
 
-        if ($this->existingConfig(['pint.json']) === null || $force) {
+        if ($this->existingConfig([PintConfig::DIST_CONFIG]) === null || $force) {
             $pintPaths = $this->projectPaths([
                 ...$sourcePaths,
                 ...$this->autoloadPaths($project['autoload-dev'] ?? []),
@@ -80,19 +89,23 @@ final class Setup
                 'routes',
                 'tests',
             ]);
-            $this->writeConfig('pint.json', $this->pintConfig($pintPaths), $force);
+            $this->writeConfig(PintConfig::DIST_CONFIG, $this->pintConfig($pintPaths), $force);
         }
-        $rector = $this->existingConfig(['rector.php', 'rector.dist.php']) ?? 'rector.dist.php';
-        $this->writeConfig($rector, $this->rectorConfig($sourcePaths, $laravel), $force);
+        $this->writeConfig(self::RECTOR_DEFAULT, $this->rectorConfig($sourcePaths, $laravel), $force);
+        $this->ignoreLocalConfigs();
 
         foreach (self::SCRIPTS as $name => $command) {
             $this->composer(['config', "scripts.$name", $command]);
         }
 
-        foreach (self::LEGACY_SCRIPTS as $name => $command) {
-            if (($project['scripts'][$name] ?? null) === $command) {
+        foreach (self::LEGACY_SCRIPTS as $name) {
+            if (array_key_exists($name, $project['scripts'] ?? [])) {
                 $this->composer(['config', '--unset', "scripts.$name"]);
             }
+        }
+
+        if ($clean) {
+            $this->cleanLegacyConfigs();
         }
 
         $analyser = $laravel ? 'Larastan' : 'PHPStan';
@@ -307,6 +320,10 @@ final class Setup
         }
 
         $path = $this->root . "/$name";
+        if (is_dir($path) && !is_link($path)) {
+            throw new RuntimeException("Cannot overwrite the directory $name with a config file.");
+        }
+
         $filesystem = new Filesystem();
         $temporary = $filesystem->tempnam($this->root, '.canary-');
         try {
@@ -328,6 +345,63 @@ final class Setup
 
         $action = $exists ? 'Overwrote' : 'Created';
         fwrite(STDOUT, "$action $name.\n");
+    }
+
+    private function cleanLegacyConfigs(): void
+    {
+        $phpstan = array_diff(self::PHPSTAN_DIST_CONFIGS, [self::PHPSTAN_DEFAULT]);
+        foreach ([...$phpstan, ...self::LOCAL_CONFIGS, ...self::LEGACY_CONFIGS] as $name) {
+            $path = $this->root . "/$name";
+            if (is_file($path) || is_link($path)) {
+                $this->removeConfig($name);
+            }
+        }
+
+        $this->cleanLegacyWorkflows();
+    }
+
+    private function ignoreLocalConfigs(): void
+    {
+        $path = $this->root . '/.gitignore';
+        $contents = is_file($path) ? $this->readFile($path) : '';
+        $lines = preg_split('/\R/', $contents);
+        $patterns = array_map(static fn (string $name): string => "/$name", self::LOCAL_CONFIGS);
+        $missing = array_diff($patterns, $lines);
+        if ($missing === []) {
+            return;
+        }
+
+        $newline = str_contains($contents, "\r\n") ? "\r\n" : "\n";
+        $prefix = $contents === '' || str_ends_with($contents, "\n") ? '' : $newline;
+        (new Filesystem())->appendToFile($path, $prefix . implode($newline, $missing) . $newline);
+    }
+
+    private function cleanLegacyWorkflows(): void
+    {
+        $directory = '.github/workflows';
+        if (is_link($this->root . '/.github') || is_link($this->root . "/$directory")) {
+            return;
+        }
+
+        foreach (['canary', 'php', 'phpstan', 'php-cs-fixer', 'rector'] as $workflow) {
+            foreach (['yml', 'yaml'] as $extension) {
+                $name = "$directory/$workflow.$extension";
+                $path = $this->root . "/$name";
+                if (is_file($path) || is_link($path)) {
+                    $this->removeConfig($name);
+                }
+            }
+        }
+    }
+
+    private function removeConfig(string $name): void
+    {
+        // Unlink the file itself, including config symlinks.
+        if (!unlink($this->root . "/$name")) {
+            throw new RuntimeException("Could not remove $name.");
+        }
+
+        fwrite(STDOUT, "Removed $name.\n");
     }
 
     private function readFile(string $path): string
