@@ -20,8 +20,11 @@ final class Setup
 
     private const SCRIPTS = [
         'analyse' => 'canary analyse',
+        'analyse:apply' => 'canary analyse --apply',
         'analyze' => '@analyse',
+        'analyze:apply' => '@analyse:apply',
         'refactor' => 'canary refactor',
+        'refactor:apply' => 'canary refactor --apply',
     ];
 
     private const LEGACY_SCRIPTS = [
@@ -95,7 +98,7 @@ final class Setup
         }
 
         $analyser = $laravel ? 'Larastan' : 'PHPStan';
-        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse for Pint or composer refactor for Rector. Pass -- --apply to apply changes.\n");
+        fwrite(STDOUT, "Canary setup complete ($analyser defaults). Run composer analyse for Pint or composer refactor for Rector. Use composer analyse:apply or composer refactor:apply to apply changes.\n");
     }
 
     private function readManifest(): array
